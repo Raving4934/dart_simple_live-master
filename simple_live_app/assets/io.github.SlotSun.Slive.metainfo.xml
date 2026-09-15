@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop">
+  <id>io.github.SlotSun.Slive</id>
+  <launchable type="desktop-id">io.github.SlotSun.Slive.desktop</launchable>
+  <name>Slive</name>
+  <developer id="io.github.slotsun">
+    <name>SlotSun</name>
+  </developer>
+  <summary>Watch live streams simply</summary>
+  <summary xml:lang="zh_CN">我就默默看你表演</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0</project_license>
+  <url type="homepage">https://github.com/Raving4934/dart_simple_live-master/</url>
+  <url type="bugtracker">https://github.com/Raving4934/dart_simple_live-master/issues</url>
+  <description>
+    <p>Slive is a lightweight and user-friendly application for watching live streams across multiple platforms, offering a seamless watching experience with support for popular streaming services.</p>
+    <p xml:lang="zh_CN">Slive 是一款轻量级且用户友好的直播观看应用，支持多个主流直播平台，提供流畅的观看体验。</p>
+    <p>Slive support platforms:</p>
+    <p xml:lang="zh_CN">支持直播平台：</p>
+    <ul>
+        <li>Huya</li>
+        <li xml:lang="zh_CN">虎牙</li>
+        <li>Douyu</li>
+        <li xml:lang="zh_CN">斗鱼</li>
+        <li>Bilibili</li>
+        <li xml:lang="zh_CN">哔哩哔哩</li>
+        <li>Douyin</li>
+        <li xml:lang="zh_CN">抖音</li>
+    </ul>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Light Mode</caption>
+      <image type="source">https://raw.githubusercontent.com/SlotSun/dart_simple_live/v1.7.18/assets/screenshot_light.jpg</image>
+    </screenshot>
+    <screenshot type="default">
+      <caption>Dark Mode</caption>
+      <image type="source">https://raw.githubusercontent.com/SlotSun/dart_simple_live/v1.7.18/assets/screenshot_dark.jpg</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.8.19" date="2026-09-07">
+      <description>
+        <p>- 修复哔哩哔哩分类直播空响应导致 has_more 异常、列表无法加载的问题</p>
+        <p>- 分类列表保留父分类和子分类筛选，按接口返回的总数计算分页</p>
+        <p>- 完善异常响应和损坏房间条目校验，请求失败时提供可读的重试提示</p>
+        <p>- 增加31项分类请求、分页边界、错误页重试及刷新保留旧列表的回归测试</p>
+      </description>
+    </release>
+    <release version="1.8.18" date="2026-09-05">
+      <description>
+        <p>- 本次修订为 1.8.18 build 10822；Windows 请下载文件名含 10822 的安装包，旧构建仅供回退</p>
+        <p>- 修复全屏虎牙礼物卡片数量被提前换行、卡片异常增高的问题，恢复紧凑横条并保留大字体和无障碍字距适配</p>
+        <p>- 完善虎牙多种礼物广播的独立解析、主播校验和去重，绘图礼物保留各道具的实际数量</p>
+        <p>- 补齐虎牙特殊礼物 type16 二进制图像和特效资源解析，资源内容不再误作互动文案</p>
+        <p>- 虎牙守护通知按开通或更新、等级与天数展示，不把人数变更和进场通知当作送礼</p>
+        <p>- 优化虎牙礼物展示队列、图片候选回退和资源预算，保留礼物开关及播放器和聊天区域的原有布局</p>
+        <p>- 增加独立二进制协议与界面回放测试，完善 Linux 构建后的静态分析验证</p>
+      </description>
+    </release>
+    <release version="1.8.17" date="2026-09-01">
+      <description>
+        <p>- 优化应用冷启动、退出与播放器生命周期管理，减少首次进入、页面返回和资源切换时的阻塞与竞态</p>
+        <p>- 优化首页、关注与分类列表的原生滚动、刷新、分页和封面解码策略，修复直播卡片底部 1 像素溢出</p>
+        <p>- 修复虎牙与斗鱼播放地址解析和异常线路隔离，虎牙在线配置更新可立即生效，并完善播放 HTTPS 策略</p>
+        <p>- 强化多平台弹幕 WebSocket 的读超时、低频重连、分包解析与主动关闭行为，提高弱网和长时间观看稳定性</p>
+        <p>- 优化直播间宽屏布局与悬浮控件交互，点击“最新”仅恢复弹幕滚动，不再误唤起主播信息与操作栏</p>
+        <p>- 加固 WebDAV、局域网同步及配置导入导出，完善数据校验、凭据隔离、日志脱敏和同步冲突处理</p>
+        <p>- 完善版本更新检测、Android 构建配置和 GitHub Actions 质量门禁，固定关键构建依赖并校验发布产物</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+  <update_contact>i@pugai.life</update_contact>
+</component>

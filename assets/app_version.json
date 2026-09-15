@@ -1,0 +1,8 @@
+{
+    "version": "1.8.19",
+    "version_num": 10819,
+    "version_desc": "- 修复哔哩哔哩分类直播空响应导致 has_more 异常、列表无法加载的问题\n- 分类列表保留父分类和子分类筛选，按接口返回的总数计算分页\n- 完善异常响应和损坏房间条目校验，请求失败时提供可读的重试提示\n- 增加31项分类请求、分页边界、错误页重试及刷新保留旧列表的回归测试",
+    "prerelease": false,
+    "download_url": "https://github.com/Raving4934/dart_simple_live-master/releases",
+    "build_num": 10823
+}
