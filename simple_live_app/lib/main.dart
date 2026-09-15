@@ -17,6 +17,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
+import 'package:simple_live_app/app/performance/slive_performance_trace.dart';
+import 'package:simple_live_app/app/slive_scroll_behavior.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -46,6 +48,7 @@ import 'package:simple_live_core/simple_live_core.dart';
 import 'package:window_manager/window_manager.dart';
 
 void main() {
+  appPerformanceTrace.instant('Slive.startup.dart_entry');
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   //设置状态栏为透明
@@ -58,24 +61,30 @@ void main() {
   runApp(const _SliveBootstrapApp());
 }
 
-Future<void> bootstrapApplication() async {
-  MediaKit.ensureInitialized();
+Future<void> bootstrapApplication() {
+  return appPerformanceTrace.async('Slive.startup.bootstrap', () async {
+    appPerformanceTrace.sync('Slive.startup.media_kit', MediaKit.ensureInitialized);
 
-  // Rust 初始化与 Hive 迁移、服务注册彼此独立，并行执行可以显著缩短冷启动
-  // 的纯等待时间；实际页面仍会等必要的本地状态准备完成后再进入。
-  final rustInitialization = RustLib.init();
-  await MigrationService.migrateData();
-  await Hive.initFlutter(
-    (!Platform.isAndroid && !Platform.isIOS)
-        ? (await getApplicationSupportDirectory()).path
-        : null,
-  );
-  await initServices();
-  await Future.wait<void>([
-    rustInitialization,
-    MigrationService.migrateDataByVersion(),
-  ]);
-  await initWindow();
+    // 保留原有并行关系；计时不能把 Rust 等待提前到服务初始化之前。
+    final rustInitialization =
+        appPerformanceTrace.async('Slive.startup.rust', RustLib.init);
+    await appPerformanceTrace.async(
+        'Slive.startup.file_migration', MigrationService.migrateData);
+    await appPerformanceTrace.async('Slive.startup.hive', () async {
+      await Hive.initFlutter(
+        (!Platform.isAndroid && !Platform.isIOS)
+            ? (await getApplicationSupportDirectory()).path
+            : null,
+      );
+    });
+    await appPerformanceTrace.async('Slive.startup.services', initServices);
+    await Future.wait<void>([
+      rustInitialization,
+      appPerformanceTrace.async(
+          'Slive.startup.db_migration', MigrationService.migrateDataByVersion),
+    ]);
+    await appPerformanceTrace.async('Slive.startup.window', initWindow);
+  });
 }
 
 Future initWindow() async {
@@ -96,15 +105,18 @@ Future initServices() async {
   // 首次启动空白时间。
   Log.d("Init LocalStorage Service");
   final results = await Future.wait<Object?>([
-    PackageInfo.fromPlatform(),
-    localStorageService.init(),
-    dbService.init(),
+    appPerformanceTrace.async(
+        'Slive.startup.package_info', PackageInfo.fromPlatform),
+    appPerformanceTrace.async(
+        'Slive.startup.settings_store', localStorageService.init),
+    appPerformanceTrace.async('Slive.startup.database', dbService.init),
   ]);
   Utils.packageInfo = results.first! as PackageInfo;
   //初始化设置控制器
   Get.put(AppSettingsController());
 
-  await Get.put(AppStyleSettingController()).init();
+  await appPerformanceTrace.async(
+      'Slive.startup.style', () => Get.put(AppStyleSettingController()).init());
 
   Get.put(BiliBiliAccountService());
 
@@ -112,7 +124,9 @@ Future initServices() async {
 
   Get.lazyPut<SyncService>(() => SyncService(), fenix: true);
 
-  Get.put(FollowService());
+  // 这里仅测量 Get.put/onInit 的同步部分，不把后续异步任务计作已完成。
+  appPerformanceTrace.sync('Slive.startup.follow_registration',
+      () => Get.put(FollowService()));
 
   Get.put(HistoryService());
 
@@ -315,7 +329,11 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(startDeferredServices());
+      // 业务根组件已完成这一帧的 build/layout/paint；不代表 raster 完成、
+      // 网络列表就绪或 Android 进程级冷启动耗时。
+      appPerformanceTrace.instant('Slive.startup.first_app_post_frame');
+      unawaited(appPerformanceTrace.async(
+          'Slive.startup.deferred_services', startDeferredServices));
     });
   }
 
@@ -348,6 +366,7 @@ class _MyAppState extends State<MyApp> {
                     );
           return GetMaterialApp(
             title: "Slive",
+            scrollBehavior: const SliveScrollBehavior(),
             theme: AppStyle.light(
               fontFamily: styleController.curFontName.value,
               colorScheme: lightColorScheme,

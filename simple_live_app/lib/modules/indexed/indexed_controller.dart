@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
+import 'package:simple_live_app/app/performance/slive_performance_trace.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/category/category_controller.dart';
 import 'package:simple_live_app/modules/category/category_page.dart';
@@ -15,6 +16,11 @@ import 'package:simple_live_app/modules/home/home_page.dart';
 import 'package:simple_live_app/modules/mine/mine_page.dart';
 
 class IndexedController extends GetxController {
+  IndexedController(
+      {SlivePerformanceTrace performanceTrace = appPerformanceTrace})
+      : _performanceTrace = performanceTrace;
+
+  final SlivePerformanceTrace _performanceTrace;
   final RxList<HomePageItem> items = RxList<HomePageItem>([]);
   final RxInt index = 0.obs;
 
@@ -32,7 +38,33 @@ class IndexedController extends GetxController {
     const SizedBox(),
   ];
 
+  // 仅 profile 显式开启时记录，最多为四个主页面存储访问标识。
+  Set<int>? _profileVisitedPages;
+
   void setIndex(int nextIndex) {
+    if (!_performanceTrace.enabled) {
+      _setIndex(nextIndex);
+      return;
+    }
+    if (nextIndex < 0 ||
+        nextIndex >= pages.length ||
+        nextIndex >= items.length) {
+      return;
+    }
+    final pageId = items[nextIndex].index;
+    final visited = _profileVisitedPages ??= <int>{};
+    _performanceTrace.sync(
+        'Slive.navigation.select', () => _setIndex(nextIndex),
+        arguments: {
+          'page_id': pageId,
+          'first_visit': visited.add(pageId),
+          // 预热过的“我的”可能是首次访问，但不是首次挂载，必须区分。
+          'mounted_before_select': pages[nextIndex] is! SizedBox,
+          'reselect': index.value == nextIndex && pages[nextIndex] is! SizedBox,
+        });
+  }
+
+  void _setIndex(int nextIndex) {
     if (nextIndex < 0 ||
         nextIndex >= pages.length ||
         nextIndex >= items.length) {
@@ -43,7 +75,13 @@ class IndexedController extends GetxController {
     final isReselect = index.value == nextIndex && pageMounted;
 
     if (!pageMounted) {
-      _mountPage(nextIndex);
+      if (_performanceTrace.enabled) {
+        _performanceTrace.sync(
+            'Slive.navigation.mount', () => _mountPage(nextIndex),
+            arguments: {'page_id': items[nextIndex].index});
+      } else {
+        _mountPage(nextIndex);
+      }
     }
 
     if (isReselect) {
@@ -127,8 +165,10 @@ class IndexedController extends GetxController {
     SchedulerBinding.instance.scheduleTask<void>(
       () {
         if (isClosed || pages[minePageIndex] is! SizedBox) return;
-        _mountPage(minePageIndex);
-        pageRevision.value++;
+        _performanceTrace.sync('Slive.navigation.prewarm_mine', () {
+          _mountPage(minePageIndex);
+          pageRevision.value++;
+        });
       },
       Priority.idle,
       debugLabel: 'Slive.prewarmMinePage',

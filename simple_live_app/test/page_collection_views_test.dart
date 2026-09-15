@@ -29,6 +29,7 @@ void main() {
             pageController: controller,
             crossAxisCount: 2,
             mainAxisExtent: 100,
+            useNativeScrollPhysics: false,
             itemBuilder: (context, index) => Center(
               child: Text(controller.list[index]),
             ),
@@ -38,6 +39,7 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.byType(EasyRefresh), findsOneWidget);
     expect(find.text('房间 A'), findsOneWidget);
     expect(find.text('房间 B'), findsOneWidget);
     expect(tester.takeException(), isNull);

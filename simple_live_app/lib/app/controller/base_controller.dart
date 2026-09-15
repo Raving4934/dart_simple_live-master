@@ -60,44 +60,79 @@ class BasePageController<T> extends BaseController {
   int pageSize = 24;
   var canLoadMore = false.obs;
   var list = <T>[].obs;
+  Object? _refreshEntrypointToken;
+  Future<void> Function()? _refreshEntrypoint;
 
-  Future refreshData() async {
-    if (loadding) return;
-    currentPage = 1;
-    await loadData();
+  /// 将顶部重复点击连接到当前挂载的刷新组件。
+  ///
+  /// 返回的 token 必须交给 [unbindRefreshEntrypoint]，这样旧组件卸载时不会
+  /// 清掉同一控制器上后来挂载的新组件。
+  Object bindRefreshEntrypoint(Future<void> Function() entrypoint) {
+    final token = Object();
+    _refreshEntrypointToken = token;
+    _refreshEntrypoint = entrypoint;
+    return token;
   }
 
-  Future loadData() async {
+  void unbindRefreshEntrypoint(Object token) {
+    if (!identical(_refreshEntrypointToken, token)) return;
+    _refreshEntrypointToken = null;
+    _refreshEntrypoint = null;
+  }
+
+  Future<void> refreshData() async {
+    if (loadding) return;
+    await _loadPage(1, replaceOnSuccess: true);
+  }
+
+  Future<void> loadData() async {
+    if (loadding) return;
     final requestedPage = currentPage;
+    await _loadPage(
+      requestedPage,
+      replaceOnSuccess: requestedPage == 1,
+    );
+  }
+
+  Future<void> _loadPage(
+    int requestedPage, {
+    required bool replaceOnSuccess,
+  }) async {
+    // 这个 guard 必须位于 try/finally 之外。并发调用直接返回时不能执行
+    // 正在进行的请求所拥有的 finally，否则会提前释放 loadding。
+    if (loadding) return;
+    loadding = true;
+
     final isFirstPage = requestedPage == 1;
     try {
-      if (loadding) return;
-      loadding = true;
       pageError.value = false;
       pageEmpty.value = false;
       notLogin.value = false;
       // 已有数据刷新时保留旧列表，避免整页卡片销毁、闪白和重复图片解码。
       pageLoadding.value = isFirstPage && list.isEmpty;
 
-      var result = await getData(requestedPage, pageSize);
-      //是否可以加载更多
+      final result = await getData(requestedPage, pageSize);
+      // 只有请求成功后才推进页码；失败时 currentPage 保持原 next 页，便于重试。
       if (result.isNotEmpty) {
         currentPage = requestedPage + 1;
         canLoadMore.value = true;
         pageEmpty.value = false;
       } else {
+        currentPage = requestedPage;
         canLoadMore.value = false;
         if (isFirstPage) {
           pageEmpty.value = true;
         }
       }
-      // 赋值数据
-      if (isFirstPage) {
+
+      if (replaceOnSuccess) {
         list.value = List<T>.of(result);
-      } else {
+      } else if (result.isNotEmpty) {
         list.addAll(result);
       }
     } catch (e) {
+      // 刷新请求尚未成功前不触碰旧列表、currentPage 或 canLoadMore，因此失败
+      // 后仍保留原数据和原 next 页码；第一页空列表仍显示页面错误。
       handleError(e, showPageError: isFirstPage && list.isEmpty);
     } finally {
       loadding = false;
@@ -110,6 +145,7 @@ class BasePageController<T> extends BaseController {
   }
 
   void scrollToTopOrRefresh() {
+    if (isClosed) return;
     if (scrollController.hasClients && scrollController.offset > 0) {
       final distance = scrollController.offset;
       final durationMs = (220 + distance / 24).round().clamp(220, 520);
@@ -118,13 +154,24 @@ class BasePageController<T> extends BaseController {
         duration: Duration(milliseconds: durationMs),
         curve: Curves.easeOutCubic,
       );
-    } else {
+      return;
+    }
+
+    final refreshEntrypoint = _refreshEntrypoint;
+    if (refreshEntrypoint != null) {
+      unawaited(refreshEntrypoint());
+      return;
+    }
+    // EasyRefresh 没有显式解绑旧 State；没有挂载的列表时不调用旧入口。
+    if (scrollController.hasClients) {
       easyRefreshController.callRefresh();
     }
   }
 
   @override
   void onClose() {
+    _refreshEntrypointToken = null;
+    _refreshEntrypoint = null;
     scrollController.dispose();
     easyRefreshController.dispose();
     super.onClose();

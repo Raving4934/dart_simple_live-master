@@ -71,7 +71,9 @@ class LiveRoomCard extends StatelessWidget {
       radius: SliveRadii.card,
       enableBackdropBlur: false,
       showShadow: false,
-      clipBehavior: Clip.hardEdge,
+      // 封面已有独立圆角，文字和按钮均在内边距内。
+      // 外层装饰自身按圆角绘制，不再重复裁剪整张卡片。
+      clipBehavior: Clip.none,
       onTap: () {
         AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
       },

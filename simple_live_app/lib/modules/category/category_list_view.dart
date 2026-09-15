@@ -31,6 +31,7 @@ class CategoryListView extends StatelessWidget {
       child: ColoredBox(
         color: Colors.transparent,
         child: SliveNativeRefreshView(
+          refreshController: controller,
           onRefresh: () async {
             await controller.refreshData();
           },

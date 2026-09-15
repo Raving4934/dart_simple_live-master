@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show AsyncCallback;
@@ -27,6 +28,7 @@ class SliveNativeRefreshView extends StatefulWidget {
   const SliveNativeRefreshView({
     required this.onRefresh,
     required this.child,
+    this.refreshController,
     this.onLoad,
     this.canLoadMore,
     this.isLoading,
@@ -36,6 +38,7 @@ class SliveNativeRefreshView extends StatefulWidget {
   });
 
   final RefreshCallback onRefresh;
+  final BasePageController? refreshController;
   final Widget child;
   final AsyncCallback? onLoad;
   final bool Function()? canLoadMore;
@@ -49,19 +52,44 @@ class SliveNativeRefreshView extends StatefulWidget {
 
 class _SliveNativeRefreshViewState extends State<SliveNativeRefreshView> {
   bool _initialRefreshRequested = false;
+  Completer<void>? _loadCompletion;
+  Future<void>? _refreshTask;
+  Future<void>? _showTask;
+  Object? _refreshBindingToken;
+  final GlobalKey<RefreshIndicatorState> _refreshIndicatorKey =
+      GlobalKey<RefreshIndicatorState>();
 
   @override
   void initState() {
     super.initState();
+    _bindRefreshEntrypoint();
     _scheduleInitialRefresh();
   }
 
   @override
   void didUpdateWidget(covariant SliveNativeRefreshView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.refreshController, widget.refreshController)) {
+      _unbindRefreshEntrypoint(oldWidget.refreshController);
+      _bindRefreshEntrypoint();
+    }
     if (!oldWidget.firstRefresh && widget.firstRefresh) {
       _scheduleInitialRefresh();
     }
+  }
+
+  void _bindRefreshEntrypoint() {
+    final controller = widget.refreshController;
+    if (controller == null) return;
+    _refreshBindingToken = controller.bindRefreshEntrypoint(_showRefresh);
+  }
+
+  void _unbindRefreshEntrypoint(BasePageController? controller) {
+    final token = _refreshBindingToken;
+    if (controller != null && token != null) {
+      controller.unbindRefreshEntrypoint(token);
+    }
+    _refreshBindingToken = null;
   }
 
   void _scheduleInitialRefresh() {
@@ -69,9 +97,69 @@ class _SliveNativeRefreshViewState extends State<SliveNativeRefreshView> {
     _initialRefreshRequested = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        widget.onRefresh();
+        unawaited(_refresh());
       }
     });
+  }
+
+  Future<void> _loadMore(AsyncCallback load) async {
+    final completion = Completer<void>();
+    _loadCompletion = completion;
+    try {
+      await load();
+    } finally {
+      _loadCompletion = null;
+      // 该信号只表示分页已结束，不吞掉 onLoad 的异常，也不把异常重复
+      // 传给排队的刷新。失败处理仍由原分页调用链负责。
+      completion.complete();
+    }
+  }
+
+  Future<void> _refresh() {
+    return _refreshTask ??= _refreshAfterLoad().whenComplete(() {
+      _refreshTask = null;
+    });
+  }
+
+  /// 供控制器的顶部重复点击使用。通过 RefreshIndicator.show 进入同一条
+  /// onRefresh 回调链，不绕过原生反馈直接调用业务 refreshData。
+  Future<void> _showRefresh() {
+    return _showTask ??= _showRefreshIndicator().whenComplete(() {
+      _showTask = null;
+    });
+  }
+
+  Future<void> _showRefreshIndicator() async {
+    if (!mounted) return;
+    // 先显示反馈，分页等待统一由 onRefresh -> _refreshAfterLoad 处理。
+    // 不能等到慢分页结束才让顶部点击产生可见反馈。
+
+    final indicator = _refreshIndicatorKey.currentState;
+    if (indicator == null) {
+      // 首帧尚未把 RefreshIndicator 挂上时，仍复用串行 _refresh 任务；
+      // 正常挂载后的顶部点击都会走 show() 保留原生反馈。
+      await _refresh();
+      return;
+    }
+    await indicator.show();
+  }
+
+  Future<void> _refreshAfterLoad() async {
+    // BasePageController 在 loadding 时会直接忽略刷新；先等待已发出的
+    // 分页结束，并在这段等待/刷新期间阻止新的分页，避免刷新手势被吞掉。
+    final loadCompletion = _loadCompletion;
+    if (loadCompletion != null) {
+      await loadCompletion.future;
+    }
+    if (mounted) {
+      await widget.onRefresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _unbindRefreshEntrypoint(widget.refreshController);
+    super.dispose();
   }
 
   @override
@@ -82,17 +170,22 @@ class _SliveNativeRefreshViewState extends State<SliveNativeRefreshView> {
         final metrics = notification.metrics;
         if (load != null &&
             notification is ScrollEndNotification &&
+            notification.depth == 0 &&
+            _loadCompletion == null &&
+            _refreshTask == null &&
+            _showTask == null &&
             metrics.axis == Axis.vertical &&
             metrics.extentAfter < widget.loadTriggerExtent &&
             metrics.pixels > 0 &&
             (widget.canLoadMore?.call() ?? true) &&
             !(widget.isLoading?.call() ?? false)) {
-          load();
+          unawaited(_loadMore(load));
         }
         return false;
       },
       child: RefreshIndicator.adaptive(
-        onRefresh: widget.onRefresh,
+        key: _refreshIndicatorKey,
+        onRefresh: _refresh,
         child: widget.child,
       ),
     );
@@ -113,7 +206,7 @@ class PageGridView extends StatelessWidget {
     this.showPCRefreshButton = true,
     this.mainAxisExtent,
     this.cacheExtent = 360,
-    this.useNativeScrollPhysics = false,
+    this.useNativeScrollPhysics,
     super.key,
   });
 
@@ -130,21 +223,24 @@ class PageGridView extends StatelessWidget {
   final double? mainAxisExtent;
   final double cacheExtent;
 
-  /// 首页等高频滚动页面使用平台原生滚动物理，避免旧版 EasyRefresh
-  /// 强制套用 iOS 弹性减速曲线而产生拖黏感。
-  final bool useNativeScrollPhysics;
+  /// 未指定时 Android 默认使用原生刷新和滚动物理，避免详情、搜索、历史页
+  /// 继续被旧版 EasyRefresh 套用弹性减速。其它平台保持原有默认行为，
+  /// 首页等显式指定的页面不受影响；false 仍可选择兼容模式。
+  final bool? useNativeScrollPhysics;
 
   bool get _isDesktop =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   Widget build(BuildContext context) {
-    // 网格和状态层分开订阅：加载/错误状态切换不再重建 EasyRefresh 与 GridView。
-    // EasyRefresh 仍然直接接收 ScrollView，避免旧版本产生无界嵌套 viewport。
+    final useNativeScroll = useNativeScrollPhysics ??
+        Theme.of(context).platform == TargetPlatform.android;
+    // 网格和状态层分开订阅：加载/错误状态切换不再重建刷新容器与 GridView。
+    // 兼容模式仍直接将 ScrollView 交给 EasyRefresh，避免无界嵌套 viewport。
     return Stack(
       children: [
         Obx(
-          () => useNativeScrollPhysics
+          () => useNativeScroll
               ? _buildNativeScrollable()
               : EasyRefresh(
                   header: MaterialHeader(
@@ -172,6 +268,7 @@ class PageGridView extends StatelessWidget {
 
   Widget _buildNativeScrollable() {
     return SliveNativeRefreshView(
+      refreshController: pageController,
       onRefresh: () async {
         await pageController.refreshData();
       },
