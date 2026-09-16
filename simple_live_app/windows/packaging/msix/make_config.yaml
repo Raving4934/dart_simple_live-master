@@ -6,4 +6,4 @@ capabilities: internetClient
 languages: zh-cn
 install_certificate: "false"
 signtool_options: /td SHA256
-msix_version: 1.8.19.10823
+msix_version: 1.8.20.10824

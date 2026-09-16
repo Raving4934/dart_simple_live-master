@@ -1,4 +1,4 @@
-
+  fork 自 [https://github.com/SlotSun/dart_simple_live/tree/aa514dd10cf148fa275a137f05addfbab99388f4](https://github.com/SlotSun/dart_simple_live/tree/aa514dd10cf148fa275a137f05addfbab99388f4)
 
 <p align="center">
     <img width="128" src="/assets/logo.png" alt="Simple Live logo">
@@ -39,12 +39,37 @@
 
 只保证Android, Linux和Windows可用性
 
-请到[Releases](https://github.com/Raving4934/dart_simple_live-master/releases)下载最新版本，iOS请到上游或者action下载体验
+请到[Releases](https://github.com/Raving4934/dart_simple_live-master/releases)下载安装包，iOS请参考上游或自行构建
 
 如果想体验最新功能，可前往[Actions](https://github.com/Raving4934/dart_simple_live-master/actions)下载自动打包的开发版本
 
 Windows建议下载UWP版[聚合直播](https://www.microsoft.com/store/apps/9N1TWG2G84VD)，体验会更好
 
+
+## v1.8.20（2026-09-16）
+
+本版主要整理已验证的 Android 滚动、刷新和直播卡片绘制改进：
+
+- 关闭 Android 列表的页面拉伸效果，保留下拉刷新和正常滚动行为。
+- 完善首页、分类列表的刷新与分页：保留旧数据、避免重复请求，失败后保留可重试的页码。
+- 减少直播卡片重复的外层裁剪，保留封面圆角、点击、长按及取消关注交互。
+- 补充滚动、刷新、绘制和无障碍回归测试；开发用性能追踪默认关闭，仅在 Profile 模式显式开启。
+
+已对四个平台首页和分类二级页进行真机快速上下滚动验证。**部分首次进入场景仍可能有短时卡顿，本版不承诺完全无卡顿，也未纳入收益不稳定的实验性修改。**
+
+[查看 v1.8.19 → v1.8.20 的代码变更](https://github.com/Raving4934/dart_simple_live-master/compare/v1.8.19...v1.8.20)
+
+### Android 安装包怎么选
+
+请根据设备 CPU 架构选择同一来源的安装包：
+
+| 文件名 | 适用设备 |
+| --- | --- |
+| `app-arm64-v8a-release.apk` | 64 位 ARM 安卓手机、平板 |
+| `app-armeabi-v7a-release.apk` | 32 位 ARM 安卓设备 |
+| `app-x86_64-release.apk` | x86_64 安卓设备或对应架构的模拟器，不适用于 ARM 手机 |
+
+安装失败时先检查是否下载了正确架构的 APK；不要仅为尝试更新而直接卸载旧版，以免丢失本地设置。当前仓库的发布工作流打包 Android、Windows 和 Linux，iOS/macOS 请参考上游或自行构建。
 
 ## 项目结构
 
@@ -54,7 +79,17 @@ Windows建议下载UWP版[聚合直播](https://www.microsoft.com/store/apps/9N1
 
 ## 环境
 
-flutter 3.38.6
+- Flutter **3.41.9**（与 `simple_live_app/pubspec.yaml` 及 GitHub Actions 保持一致）
+- Android 构建使用 Java **17**
+
+```bash
+cd simple_live_app
+flutter pub get
+flutter analyze --no-pub
+flutter test --no-pub --concurrency=1
+```
+
+正式发布由 `v*` 标签触发 `.github/workflows/publish_app_release.yml`，先通过质量门禁，再构建并上传安装包。Android 正式包需要配置发布签名；不要将签名文件或凭据提交到仓库。
 
 ## 参考及引用
 
