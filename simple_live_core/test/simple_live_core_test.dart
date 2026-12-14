@@ -1,169 +1,197 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:test/test.dart';
 
-void testSite(LiveSite site) async {
-  var rooms = <LiveRoomItem>[];
+void testBiliSite() {
+  final site = BiliBiliSite();
+  // Lazy shared prerequisites also allow an individual test to be selected.
+  late final recommendations = site.getRecommendRooms();
+  late final categories = site.getCategores();
+  late final Future<LiveRoomDetail> roomDetail = recommendations.then(
+    (result) => _findLiveRoom(site, result.items),
+  );
+  late final Future<List<LivePlayQuality>> playQualities = roomDetail.then(
+    (detail) => site.getPlayQualites(detail: detail),
+  );
+
   test('getRecommendRooms', () async {
-    if (site is TwitchSite) {
-      return;
-    }
-    final result = await site.getRecommendRooms();
+    final result = await recommendations;
     expect(result, isNotNull);
     expect(result.items, isNotEmpty);
-    rooms = result.items;
-    for (var item in rooms) {
+    for (final item in result.items) {
       expect(item.roomId, isNotEmpty);
       expect(item.title, isNotEmpty);
       expect(item.cover, isNotEmpty);
       expect(item.userName, isNotEmpty);
-      print(item);
     }
+    print('recommendations=${result.items.length}');
   });
 
-  var categores = <LiveCategory>[];
   test('getCategores', () async {
-    if (site is TwitchSite) {
-      return;
-    }
-    categores = await site.getCategores();
-    expect(categores, isNotEmpty);
-    for (var item in categores) {
+    final result = await categories;
+    expect(result, isNotEmpty);
+    for (final item in result) {
       expect(item.name, isNotEmpty);
-      for (var subItem in item.children) {
-        expect(subItem.name, isNotEmpty);
-        expect(subItem.id, isNotEmpty);
-        expect(subItem.parentId, isNotEmpty);
+      for (final child in item.children) {
+        expect(child.name, isNotEmpty);
+        expect(child.id, isNotEmpty);
+        expect(child.parentId, isNotEmpty);
       }
-      print('${item.name}\n${item.children}');
     }
   });
 
   test('getCategoryRooms', () async {
-    if (site is TwitchSite) {
-      return;
-    }
-    var result = await site.getCategoryRooms(categores.first.children.first);
+    final category = (await categories).first.children.first;
+    final result = await site.getCategoryRooms(category);
     expect(result, isNotNull);
     expect(result.items, isNotEmpty);
-    for (var item in result.items) {
+    for (final item in result.items) {
       expect(item.roomId, isNotEmpty);
       expect(item.title, isNotEmpty);
       expect(item.cover, isNotEmpty);
       expect(item.userName, isNotEmpty);
-      print(item);
     }
   });
 
   test('searchRooms', () async {
-    if (site is TwitchSite) {
-      return;
-    }
-    var result = await site.searchRooms('LOL');
+    final result = await site.searchRooms('LOL');
     expect(result, isNotNull);
     expect(result.items, isNotEmpty);
-    for (var item in result.items) {
+    for (final item in result.items) {
       expect(item.roomId, isNotEmpty);
       expect(item.title, isNotEmpty);
       expect(item.cover, isNotEmpty);
       expect(item.userName, isNotEmpty);
-      print(item);
     }
   });
 
   test('searchAnchors', () async {
-    // 跳过抖音测试此项
-    if (site is DouyinSite) {
-      return;
-    }
-    if (site is TwitchSite) {
-      return;
-    }
-    var result = await site.searchAnchors('联盟');
+    final result = await site.searchAnchors('联盟');
     expect(result, isNotNull);
     expect(result.items, isNotEmpty);
-    for (var item in result.items) {
+    for (final item in result.items) {
       expect(item.roomId, isNotEmpty);
       expect(item.userName, isNotEmpty);
-      print(item);
     }
   });
 
-  LiveRoomDetail? roomDetail;
   test('getRoomDetail', () async {
-    roomDetail = await site.getRoomDetail(roomId: "1111");
-    expect(roomDetail, isNotNull);
-    expect(roomDetail?.roomId, isNotEmpty);
-    // expect(roomDetail?.danmakuData, isNotNull);
-    print(roomDetail);
+    final detail = await roomDetail;
+    expect(detail, isNotNull);
+    expect(detail.roomId, isNotEmpty);
+    expect(detail.status, isTrue);
+    expect(detail.danmakuData, isNotNull);
+    print('selected live room=${detail.roomId}');
   });
 
-  List<LivePlayQuality> playQualities = [];
   test('getPlayQuality', () async {
-    playQualities = await site.getPlayQualites(detail: roomDetail!);
-    expect(playQualities, isNotEmpty);
-    for (var item in playQualities) {
+    final qualities = await playQualities;
+    expect(qualities, isNotEmpty);
+    for (final item in qualities) {
       expect(item.quality, isNotEmpty);
       expect(item.data, isNotNull);
-      print(item);
     }
+    print('qualities=${qualities.length}');
   });
 
   test('getPlayUrls', () async {
-    var url = await site.getPlayUrls(
-        detail: roomDetail!, quality: playQualities.first);
-    expect(url, isNotNull);
-    expect(url.urls, isNotEmpty);
-    print(url.urls.join('\n\n'));
+    final urls = await site.getPlayUrls(
+      detail: await roomDetail,
+      quality: (await playQualities).first,
+    );
+    expect(urls, isNotNull);
+    expect(urls.urls, isNotEmpty);
+    print('play urls=${urls.urls.length}');
   });
 
   test('getDanmaku', () async {
-    if (site is TwitchSite) {
-      return;
-    }
-    var danmaku = site.getDanmaku();
+    final detail = await roomDetail;
+    final danmaku = site.getDanmaku();
     expect(danmaku, isNotNull);
     expect(danmaku, isA<LiveDanmaku>());
     var closed = false;
     var ready = false;
-    danmaku.onReady = () {
-      print('ready');
-      ready = true;
-    };
-    danmaku.onClose = (msg) {
-      print('onClose $msg');
-      closed = true;
-    };
     var msgCount = 0;
-    danmaku.onMessage = (LiveMessage msg) {
-      print('onMessage ${msg.type} ${msg.message}');
-      msgCount++;
+    final firstReady = Completer<void>();
+    final connectionClock = Stopwatch()..start();
+    final startupCloseNotifications = <String>[];
+    final messageTypes = <LiveMessageType, int>{};
+    var describeChannel = () => 'channel not ready';
+    danmaku.onReady = () {
+      ready = true;
+      if (!firstReady.isCompleted) firstReady.complete();
+      final channel = (danmaku as BiliBiliDanmaku).webScoketUtils?.webSocket;
+      describeChannel = () =>
+          'code=${channel?.closeCode} reason=${channel?.closeReason}';
+      print('danmaku ready at ${connectionClock.elapsedMilliseconds}ms');
     };
-    await danmaku.start(roomDetail!.danmakuData);
-    // 接收30秒的弹幕
-    await Future.delayed(const Duration(seconds: 30));
-    expect(ready, isTrue);
-    expect(closed, isFalse);
-    expect(msgCount, greaterThan(0));
-    await danmaku.stop();
-  }, timeout: const Timeout(Duration(seconds: 40)));
+    danmaku.onClose = (message) {
+      if (ready) {
+        // Once ready, even a later successful reconnect cannot erase a close.
+        closed = true;
+      } else {
+        startupCloseNotifications.add(message);
+      }
+      print(
+        'danmaku close at ${connectionClock.elapsedMilliseconds}ms '
+        '(ready=$ready): '
+        '$message; ${describeChannel()}',
+      );
+    };
+    danmaku.onMessage = (message) {
+      msgCount++;
+      messageTypes.update(
+        message.type,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    };
+    try {
+      await danmaku.start(detail.danmakuData);
+      // start() launches connect(); it does not mean the socket is ready yet.
+      await firstReady.future.timeout(const Duration(seconds: 30));
+      // Observe a full 30 seconds after the first successful handshake.
+      await Future<void>.delayed(const Duration(seconds: 30));
+      print(
+        'danmaku ready=$ready closed=$closed messages=$msgCount '
+        'types=$messageTypes startupCloseNotifications=$startupCloseNotifications',
+      );
+      expect(ready, isTrue);
+      expect(closed, isFalse);
+      expect(msgCount, greaterThan(0));
+    } finally {
+      await danmaku.stop();
+    }
+  });
+}
+
+Future<LiveRoomDetail> _findLiveRoom(
+  LiveSite site,
+  List<LiveRoomItem> rooms,
+) async {
+  final checked = <String>[];
+  // A recommended room can go offline between listing and detail retrieval.
+  // Only an offline status chooses another candidate; API errors still fail.
+  for (final room in rooms.take(5)) {
+    final detail = await site.getRoomDetail(roomId: room.roomId);
+    checked.add('${room.roomId}:${detail.status}');
+    print('candidate room=${room.roomId} live=${detail.status}');
+    if (detail.status) return detail;
+  }
+  throw StateError('No live room among checked recommendations: $checked');
 }
 
 void main() {
   CoreLog.requestLogType = RequestLogType.short;
-
-  final runLiveIntegrationTests =
-      Platform.environment['RUN_LIVE_INTEGRATION_TESTS'] == 'true';
+  final enabled = Platform.environment['RUN_LIVE_INTEGRATION_TESTS'] == 'true';
   group(
     'bili live integration tests',
-    () {
-      testSite(BiliBiliSite());
-    },
-    skip: runLiveIntegrationTests
-        ? false
-        : '设置 RUN_LIVE_INTEGRATION_TESTS=true 后运行公网集成测试',
+    testBiliSite,
+    skip: enabled ? false : '设置 RUN_LIVE_INTEGRATION_TESTS=true 后运行公网集成测试',
+    // Budget includes prerequisites, up to five offline candidates, ready wait
+    // and the stable observation. HTTP/parse errors still fail immediately.
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 }
-
-//
