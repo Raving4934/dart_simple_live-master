@@ -51,7 +51,7 @@ class DouyuSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) async {
     var result = await HttpClient.instance.getJson(
       "https://www.douyu.com/gapi/rkc/directory/mixList/2_${category.id}/$page",
@@ -73,7 +73,7 @@ class DouyuSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = page < result['data']['pgcnt'];
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
@@ -176,7 +176,7 @@ class DouyuSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) async {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) async {
     var result = await HttpClient.instance.getJson(
       "https://www.douyu.com/japi/weblist/apinc/allpage/6/$page",
       queryParameters: {},
@@ -197,7 +197,7 @@ class DouyuSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = page < result['data']['pgcnt'];
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
@@ -224,7 +224,7 @@ class DouyuSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword,
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword,
       {int page = 1}) async {
     var did = generateRandomString(32);
     var result = await HttpClient.instance.getJson(
@@ -256,7 +256,7 @@ class DouyuSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = result["data"]["relateShow"].isNotEmpty;
-    return LiveSearchRoomResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   Future<Map> _getRoomInfo(String roomId) async {
@@ -289,7 +289,7 @@ class DouyuSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword,
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword,
       {int page = 1}) async {
     var did = generateRandomString(32);
     var result = await HttpClient.instance.getJson(
@@ -323,7 +323,7 @@ class DouyuSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = result["data"]["relateUser"].isNotEmpty;
-    return LiveSearchAnchorResult(hasMore: hasMore, items: items);
+    return LivePage<LiveAnchorItem>(hasMore: hasMore, items: items);
   }
 
   @override

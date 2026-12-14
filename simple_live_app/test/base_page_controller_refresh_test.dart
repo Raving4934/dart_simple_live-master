@@ -75,7 +75,7 @@ void main() {
     expect(controller.requests, [2]);
 
     await tester.pumpWidget(const SizedBox());
-    controller.nextPage.complete([30]);
+    controller.nextPage.complete(LivePage(items: [30], hasMore: true));
     await tester.pumpAndSettle();
 
     expect(controller.requests, [2]);
@@ -103,11 +103,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(RefreshProgressIndicator), findsOneWidget);
-    controller.nextPage.complete([30]);
+    controller.nextPage.complete(LivePage(items: [30], hasMore: true));
     await tester.pump();
     expect(controller.requests, [2, 1]);
 
-    controller.firstPage.complete([1000, 1001]);
+    controller.firstPage.complete(LivePage(items: [1000, 1001], hasMore: true));
     await tester.pumpAndSettle();
 
     expect(controller.list, [1000, 1001]);
@@ -314,11 +314,11 @@ class _RefreshProbeController extends BasePageController<int> {
 
 class _PendingPageController extends BasePageController<int> {
   final requests = <int>[];
-  final nextPage = Completer<List<int>>();
-  final firstPage = Completer<List<int>>();
+  final nextPage = Completer<LivePage<int>>();
+  final firstPage = Completer<LivePage<int>>();
 
   @override
-  Future<List<int>> getData(int page, int pageSize) {
+  Future<LivePage<int>> getData(int page) {
     requests.add(page);
     return page == 1 ? firstPage.future : nextPage.future;
   }

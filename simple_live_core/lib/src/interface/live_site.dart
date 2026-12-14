@@ -1,11 +1,10 @@
 import 'package:simple_live_core/src/model/live_anchor_item.dart';
 
 import '../interface/live_danmaku.dart';
-import '../model/live_category_result.dart';
+import '../model/live_page.dart';
 import '../model/live_message.dart';
 import '../model/live_play_url.dart';
 import '../model/live_room_detail.dart';
-import '../model/live_search_result.dart';
 
 import '../model/live_category.dart';
 import '../model/live_play_quality.dart';
@@ -27,28 +26,28 @@ class LiveSite {
   }
 
   /// 搜索直播间
-  Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) {
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword, {int page = 1}) {
     return Future.value(
-        LiveSearchRoomResult(hasMore: false, items: <LiveRoomItem>[]));
+        LivePage<LiveRoomItem>(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 搜索直播间
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword, {int page = 1}) {
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword, {int page = 1}) {
     return Future.value(
-        LiveSearchAnchorResult(hasMore: false, items: <LiveAnchorItem>[]));
+        LivePage<LiveAnchorItem>(hasMore: false, items: <LiveAnchorItem>[]));
   }
 
   /// 读取类目下房间
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) {
     return Future.value(
-        LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
+        LivePage<LiveRoomItem>(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 读取推荐的房间
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) {
     return Future.value(
-        LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
+        LivePage<LiveRoomItem>(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 读取房间详情

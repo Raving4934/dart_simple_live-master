@@ -14,6 +14,7 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_core/simple_live_core.dart';
 
 class FollowUserController extends BasePageController<FollowUser> {
   StreamSubscription<dynamic>? onUpdatedIndexedStream;
@@ -74,20 +75,21 @@ class FollowUserController extends BasePageController<FollowUser> {
   }
 
   @override
-  Future<List<FollowUser>> getData(int page, int pageSize) async {
-    if (page > 1) {
-      return Future.value([]);
+  Future<LivePage<FollowUser>> getData(int page) async {
+    final service = FollowService.instance;
+    final items = switch (filterMode.value.tag) {
+      '全部' => service.followList.value,
+      '直播中' => service.liveList.value,
+      '未开播' => service.notLiveList.value,
+      _ => null,
+    };
+    if (items == null) {
+      service.filterDataByTag(filterMode.value);
     }
-    if (filterMode.value.tag == "全部") {
-      return FollowService.instance.followList.value;
-    } else if (filterMode.value.tag == "直播中") {
-      return FollowService.instance.liveList.value;
-    } else if (filterMode.value.tag == "未开播") {
-      return FollowService.instance.notLiveList.value;
-    } else {
-      FollowService.instance.filterDataByTag(filterMode.value);
-      return FollowService.instance.curTagFollowList.value;
-    }
+    return LivePage(
+      items: items ?? service.curTagFollowList.value,
+      hasMore: false,
+    );
   }
 
   void updateTagList() {

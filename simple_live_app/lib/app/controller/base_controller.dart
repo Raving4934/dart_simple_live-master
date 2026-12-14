@@ -7,6 +7,7 @@ import 'package:simple_live_app/app/log.dart';
 import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:simple_live_core/simple_live_core.dart';
 
 class BaseController extends GetxController {
   /// 加载中，更新页面
@@ -55,9 +56,6 @@ class BasePageController<T> extends BaseController {
   final ScrollController scrollController = ScrollController();
   final EasyRefreshController easyRefreshController = EasyRefreshController();
   int currentPage = 1;
-  int count = 0;
-  int maxPage = 0;
-  int pageSize = 24;
   var canLoadMore = false.obs;
   var list = <T>[].obs;
   int _dataGeneration = 0;
@@ -109,7 +107,9 @@ class BasePageController<T> extends BaseController {
   }) async {
     // 这个 guard 必须位于 try/finally 之外。并发调用直接返回时不能执行
     // 正在进行的请求所拥有的 finally，否则会提前释放 loadding。
-    if (loadding || isClosed) return;
+    if (loadding || isClosed || (requestedPage > 1 && !canLoadMore.value)) {
+      return;
+    }
     final generation = _dataGeneration;
     loadding = true;
 
@@ -121,25 +121,17 @@ class BasePageController<T> extends BaseController {
       // 已有数据刷新时保留旧列表，避免整页卡片销毁、闪白和重复图片解码。
       pageLoadding.value = isFirstPage && list.isEmpty;
 
-      final result = await getData(requestedPage, pageSize);
+      final result = await getData(requestedPage);
       if (generation != _dataGeneration) return;
       // 只有请求成功后才推进页码；失败时 currentPage 保持原 next 页，便于重试。
-      if (result.isNotEmpty) {
-        currentPage = requestedPage + 1;
-        canLoadMore.value = true;
-        pageEmpty.value = false;
-      } else {
-        currentPage = requestedPage;
-        canLoadMore.value = false;
-        if (isFirstPage) {
-          pageEmpty.value = true;
-        }
-      }
+      currentPage = requestedPage + (result.items.isEmpty ? 0 : 1);
+      canLoadMore.value = result.hasMore && result.items.isNotEmpty;
+      pageEmpty.value = isFirstPage && result.items.isEmpty;
 
       if (replaceOnSuccess) {
-        list.value = List<T>.of(result);
-      } else if (result.isNotEmpty) {
-        list.addAll(result);
+        list.value = List<T>.of(result.items);
+      } else {
+        list.addAll(result.items);
       }
     } catch (e) {
       // 刷新请求尚未成功前不触碰旧列表、currentPage 或 canLoadMore，因此失败
@@ -155,9 +147,8 @@ class BasePageController<T> extends BaseController {
     }
   }
 
-  Future<List<T>> getData(int page, int pageSize) async {
-    return [];
-  }
+  Future<LivePage<T>> getData(int page) async =>
+      LivePage(items: <T>[], hasMore: false);
 
   void scrollToTopOrRefresh() {
     if (isClosed) return;

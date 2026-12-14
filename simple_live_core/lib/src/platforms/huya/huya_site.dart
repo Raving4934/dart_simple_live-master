@@ -104,7 +104,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://www.huya.com/cache.php",
@@ -138,7 +138,7 @@ class HuyaSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = result["data"]["page"] < result["data"]["totalPage"];
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
@@ -220,7 +220,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) async {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://www.huya.com/cache.php",
       queryParameters: {
@@ -252,7 +252,7 @@ class HuyaSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = result["data"]["page"] < result["data"]["totalPage"];
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
@@ -473,7 +473,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword,
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword,
       {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://search.cdn.huya.com/",
@@ -512,11 +512,11 @@ class HuyaSite implements LiveSite {
       items.add(roomItem);
     }
     var hasMore = result["response"]["3"]["numFound"] > (page * 20);
-    return LiveSearchRoomResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword,
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword,
       {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://search.cdn.huya.com/",
@@ -544,7 +544,7 @@ class HuyaSite implements LiveSite {
       items.add(anchorItem);
     }
     var hasMore = result["response"]["1"]["numFound"] > (page * 20);
-    return LiveSearchAnchorResult(hasMore: hasMore, items: items);
+    return LivePage<LiveAnchorItem>(hasMore: hasMore, items: items);
   }
 
   @override

@@ -133,7 +133,7 @@ class DouyinSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) async {
     var ids = category.id.split(',');
     var partitionId = ids[0];
@@ -182,11 +182,12 @@ class DouyinSite implements LiveSite {
       );
       items.add(roomItem);
     }
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) async {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) async {
+    // 官方首页通过无页码、无游标的 feed 连续采样，展示列表负责去重。
     var result = await HttpClient.instance.getJson(
       "https://live.douyin.com/webcast/feed/",
       queryParameters: {
@@ -201,7 +202,6 @@ class DouyinSite implements LiveSite {
       header: await getRequestHeaders(),
     );
 
-    var hasMore = (result["data"] as List).length >= 15;
     var items = <LiveRoomItem>[];
     for (var i in result["data"]) {
       var item = i['data'];
@@ -216,7 +216,10 @@ class DouyinSite implements LiveSite {
       );
       items.add(roomItem);
     }
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(
+      hasMore: result["extra"]["has_more"] == true,
+      items: items,
+    );
   }
 
   @override
@@ -601,7 +604,7 @@ class DouyinSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword,
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword,
       {int page = 1}) async {
     String serverUrl = "https://www.douyin.com/aweme/v1/web/live/search/";
     var uri = Uri.parse(serverUrl)
@@ -679,11 +682,11 @@ class DouyinSite implements LiveSite {
       );
       items.add(roomItem);
     }
-    return LiveSearchRoomResult(hasMore: items.length >= 10, items: items);
+    return LivePage<LiveRoomItem>(hasMore: items.length >= 10, items: items);
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword,
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword,
       {int page = 1}) async {
     throw Exception("抖音暂不支持搜索主播，请直接搜索直播间");
   }

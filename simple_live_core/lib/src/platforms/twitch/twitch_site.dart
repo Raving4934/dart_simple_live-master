@@ -72,10 +72,10 @@ class TwitchSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) {
     //尚不支持
-    return Future.value(LiveCategoryResult(hasMore: false, items: []));
+    return Future.value(LivePage<LiveRoomItem>(hasMore: false, items: []));
   }
 
   @override
@@ -208,7 +208,7 @@ class TwitchSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) {
     throw UnimplementedError();
   }
 
@@ -298,12 +298,12 @@ class TwitchSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword, {int page = 1}) {
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword, {int page = 1}) {
     throw Exception("twitch暂不支持搜索主播");
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) {
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword, {int page = 1}) {
     throw Exception("twitch暂不支持搜索房间");
   }
 }

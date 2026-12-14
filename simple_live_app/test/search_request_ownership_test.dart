@@ -32,11 +32,14 @@ void main() {
     expect(controller.loadding, isTrue);
     expect(controller.pageLoadding.value, isTrue);
 
-    site.rooms[1].complete('new-room');
+    site.rooms[1].complete('new-room', hasMore: false);
     await newRequest;
     expect(_roomIds(controller), ['new-room']);
     expect(controller.loadding, isFalse);
     expect(controller.currentPage, 2);
+    expect(controller.canLoadMore.value, isFalse);
+    await controller.loadData();
+    expect(site.rooms, hasLength(2));
   });
 
   test('新结果先返回时，迟到的旧结果不能覆盖它', () async {
@@ -47,14 +50,16 @@ void main() {
     final newRequest = controller.refreshData();
     expect(site.rooms, hasLength(2));
 
-    site.rooms[1].complete('new-room');
+    site.rooms[1].complete('new-room', hasMore: false);
     await newRequest;
     site.rooms[0].complete('old-room');
     await oldRequest;
 
     expect(_roomIds(controller), ['new-room']);
     expect(controller.currentPage, 2);
-    expect(controller.canLoadMore.value, isTrue);
+    expect(controller.canLoadMore.value, isFalse);
+    await controller.loadData();
+    expect(site.rooms, hasLength(2));
   });
 
   test('失效请求的错误不覆盖新查询，也不提前结束加载', () async {
@@ -91,11 +96,12 @@ void main() {
     expect(site.rooms[2].page, 1);
     site.rooms[2].complete('new-first');
     await current;
-    site.rooms[1].complete('old-second');
+    site.rooms[1].complete('old-second', hasMore: false);
     await next;
 
     expect(_roomIds(controller), ['new-first']);
     expect(controller.currentPage, 2);
+    expect(controller.canLoadMore.value, isTrue);
   });
 
   test('切换查询原子重置旧分页、空态和错误状态', () async {
@@ -163,7 +169,7 @@ void main() {
     expect(site.anchors, hasLength(1));
 
     site.anchors.single.completion.complete(
-      LiveSearchAnchorResult(
+      LivePage<LiveAnchorItem>(
         hasMore: false,
         items: [
           LiveAnchorItem(
@@ -177,6 +183,9 @@ void main() {
     );
     await newRequest;
     await tester.pump();
+    expect(controller.canLoadMore.value, isFalse);
+    await controller.loadData();
+    expect(site.anchors, hasLength(1));
     expect(find.text('current anchor'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -332,12 +341,12 @@ class _RoomRequest {
 
   final String keyword;
   final int page;
-  final completion = Completer<LiveSearchRoomResult>();
+  final completion = Completer<LivePage<LiveRoomItem>>();
 
-  void complete(String id, {int count = 1}) {
+  void complete(String id, {int count = 1, bool hasMore = true}) {
     completion.complete(
-      LiveSearchRoomResult(
-        hasMore: true,
+      LivePage<LiveRoomItem>(
+        hasMore: hasMore,
         items: List.generate(
           count,
           (index) => LiveRoomItem(
@@ -359,20 +368,23 @@ class _SearchSite extends LiveSite {
         ({
           String keyword,
           int page,
-          Completer<LiveSearchAnchorResult> completion,
+          Completer<LivePage<LiveAnchorItem>> completion,
         })
       >[];
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) {
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword, {int page = 1}) {
     final request = _RoomRequest(keyword, page);
     rooms.add(request);
     return request.completion.future;
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword, {int page = 1}) {
-    final completion = Completer<LiveSearchAnchorResult>();
+  Future<LivePage<LiveAnchorItem>> searchAnchors(
+    String keyword, {
+    int page = 1,
+  }) {
+    final completion = Completer<LivePage<LiveAnchorItem>>();
     anchors.add((keyword: keyword, page: page, completion: completion));
     return completion.future;
   }

@@ -12,10 +12,9 @@ import 'package:simple_live_core/src/model/live_category.dart';
 import 'package:simple_live_core/src/model/live_message.dart';
 import 'package:simple_live_core/src/model/live_play_url.dart';
 import 'package:simple_live_core/src/model/live_room_item.dart';
-import 'package:simple_live_core/src/model/live_search_result.dart';
+import 'package:simple_live_core/src/model/live_page.dart';
 import 'package:simple_live_core/src/model/live_room_detail.dart';
 import 'package:simple_live_core/src/model/live_play_quality.dart';
-import 'package:simple_live_core/src/model/live_category_result.dart';
 
 class BiliBiliSite implements LiveSite {
   @override
@@ -91,7 +90,7 @@ class BiliBiliSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(LiveSubCategory category,
       {int page = 1}) async {
     if (page < 1) {
       throw ArgumentError.value(page, 'page', '页码必须大于0');
@@ -151,7 +150,7 @@ class BiliBiliSite implements LiveSite {
     if (rawItems.isNotEmpty && items.isEmpty) throw CoreError(invalidData);
     final hasMore = rawItems.isNotEmpty &&
         (total != null ? page * pageSize < total : rawItems.length >= pageSize);
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   static int? _categoryInteger(Object? value) {
@@ -244,7 +243,7 @@ class BiliBiliSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getRecommendRooms({int page = 1}) async {
+  Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) async {
     const baseUrl =
         "https://api.live.bilibili.com/xlive/web-interface/v1/second/getListByArea";
     var url = "$baseUrl?platform=web&sort=online&page_size=30&page=$page";
@@ -269,7 +268,7 @@ class BiliBiliSite implements LiveSite {
       );
       items.add(roomItem);
     }
-    return LiveCategoryResult(hasMore: hasMore, items: items);
+    return LivePage<LiveRoomItem>(hasMore: hasMore, items: items);
   }
 
   @override
@@ -326,7 +325,7 @@ class BiliBiliSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword,
+  Future<LivePage<LiveRoomItem>> searchRooms(String keyword,
       {int page = 1}) async {
     var result = await HttpClient.instance.getJson(
       "https://api.bilibili.com/x/web-interface/search/type?context=&search_type=live&cover_type=user_cover",
@@ -357,11 +356,11 @@ class BiliBiliSite implements LiveSite {
       );
       items.add(roomItem);
     }
-    return LiveSearchRoomResult(hasMore: items.length >= 40, items: items);
+    return LivePage<LiveRoomItem>(hasMore: items.length >= 40, items: items);
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword,
+  Future<LivePage<LiveAnchorItem>> searchAnchors(String keyword,
       {int page = 1}) async {
     var result = await HttpClient.instance.getJson(
       "https://api.bilibili.com/x/web-interface/search/type?context=&search_type=live_user&cover_type=user_cover",
@@ -391,7 +390,7 @@ class BiliBiliSite implements LiveSite {
       );
       items.add(anchorItem);
     }
-    return LiveSearchAnchorResult(hasMore: items.length >= 40, items: items);
+    return LivePage<LiveAnchorItem>(hasMore: items.length >= 40, items: items);
   }
 
   @override

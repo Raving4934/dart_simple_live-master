@@ -45,8 +45,8 @@ void main() {
     addTearDown(controller.onClose);
 
     for (final page in [1, 7]) {
-      final items = await controller.getData(page, controller.pageSize);
-      expect(items, same(result.items));
+      final pageResult = await controller.getData(page);
+      expect(pageResult, same(result));
     }
 
     expect(liveSite.requests, hasLength(2));
@@ -57,6 +57,27 @@ void main() {
       expect(request.category.id, '0');
       expect(request.category.name, '全部网游');
     }
+  });
+
+  test('分类房间保留平台最后一页标记，不发出第三页请求', () async {
+    final liveSite = _FakeCategorySite([
+      () => _roomsResult('first-room', hasMore: true),
+      () => _roomsResult('last-room'),
+    ]);
+    final controller = _createController(liveSite);
+    addTearDown(controller.onClose);
+
+    await controller.loadData();
+    await controller.loadData();
+    await controller.loadData();
+
+    expect(liveSite.requests.map((request) => request.page), [1, 2]);
+    expect(controller.list.map((room) => room.roomId), [
+      'first-room',
+      'last-room',
+    ]);
+    expect(controller.canLoadMore.value, isFalse);
+    expect(controller.currentPage, 3);
   });
 
   testWidgets('首屏 CoreError 显示可读原因，点击重新加载后刷新成功恢复', (tester) async {
@@ -126,7 +147,7 @@ void main() {
   testWidgets('已有列表刷新期间及 CoreError 失败后均保留旧数据', (tester) async {
     const message = '分类直播刷新失败，请稍后重试';
     final result = _roomsResult('existing-room');
-    final refreshResult = Completer<LiveCategoryResult>();
+    final refreshResult = Completer<LivePage<LiveRoomItem>>();
     final liveSite = _FakeCategorySite([
       () => result,
       () => refreshResult.future,
@@ -137,8 +158,9 @@ void main() {
     // 已有列表的失败分支会展示 Toast；初始化真实宿主，不覆盖 handleError。
     await tester.pumpWidget(
       MaterialApp(
-        builder:
-            FlutterSmartDialog.init(toastBuilder: (message) => Text(message)),
+        builder: FlutterSmartDialog.init(
+          toastBuilder: (message) => Text(message),
+        ),
         home: const Scaffold(body: SizedBox()),
       ),
     );
@@ -151,6 +173,8 @@ void main() {
 
       expect(controller.loadding, isTrue);
       expect(controller.pageLoadding.value, isFalse);
+      expect(controller.canLoadMore.value, isFalse);
+      expect(controller.currentPage, 2);
       expect(controller.list, orderedEquals(previousItems));
 
       refreshResult.completeError(CoreError(message));
@@ -165,10 +189,10 @@ void main() {
       expect(controller.pageLoadding.value, isFalse);
       expect(find.text(message), findsOneWidget);
       expect(tester.takeException(), isNull);
-      // 本轮只验证数据保留，不约束失败后的分页游标或 hasMore。
     } finally {
-      final dismissing =
-          SmartDialog.dismiss<void>(status: SmartStatus.allToast);
+      final dismissing = SmartDialog.dismiss<void>(
+        status: SmartStatus.allToast,
+      );
       await tester.pump(SmartDialog.config.toast.animationTime);
       await tester.pump(const Duration(milliseconds: 50));
       await dismissing;
@@ -182,9 +206,9 @@ LiveSubCategory _allGamesCategory() {
   return LiveSubCategory(id: '0', parentId: '2', name: '全部网游');
 }
 
-LiveCategoryResult _roomsResult(String roomId) {
-  return LiveCategoryResult(
-    hasMore: false,
+LivePage<LiveRoomItem> _roomsResult(String roomId, {bool hasMore = false}) {
+  return LivePage<LiveRoomItem>(
+    hasMore: hasMore,
     items: [
       LiveRoomItem(
         roomId: roomId,
@@ -215,11 +239,11 @@ CategoryDetailController _createController(
 class _FakeCategorySite extends LiveSite {
   _FakeCategorySite(this.responses);
 
-  final List<FutureOr<LiveCategoryResult> Function()> responses;
+  final List<FutureOr<LivePage<LiveRoomItem>> Function()> responses;
   final List<({LiveSubCategory category, int page})> requests = [];
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(
+  Future<LivePage<LiveRoomItem>> getCategoryRooms(
     LiveSubCategory category, {
     int page = 1,
   }) async {

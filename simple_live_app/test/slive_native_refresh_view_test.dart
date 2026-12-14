@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_live_core/simple_live_core.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/slive_scroll_behavior.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
@@ -270,14 +271,14 @@ void main() {
     expect(controller.requests, [2]);
     expect(controller.list.first, 0);
 
-    controller.nextPage.complete([30]);
+    controller.nextPage.complete(LivePage(items: [30], hasMore: true));
     await tester.pump();
     expect(controller.requests, [2, 1]);
     expect(controller.loadding, isTrue);
     expect(controller.pageLoadding.value, isFalse);
     expect(controller.list.first, 0); // 新的第一页未到达前保留旧数据。
 
-    controller.firstPage.complete([1000, 1001]);
+    controller.firstPage.complete(LivePage(items: [1000, 1001], hasMore: true));
     await tester.pumpAndSettle();
     expect(controller.list, [1000, 1001]);
     expect(controller.currentPage, 2);
@@ -389,11 +390,11 @@ void main() {
 
 class _PendingPageController extends BasePageController<int> {
   final requests = <int>[];
-  final nextPage = Completer<List<int>>();
-  final firstPage = Completer<List<int>>();
+  final nextPage = Completer<LivePage<int>>();
+  final firstPage = Completer<LivePage<int>>();
 
   @override
-  Future<List<int>> getData(int page, int pageSize) {
+  Future<LivePage<int>> getData(int page) {
     requests.add(page);
     return page == 1 ? firstPage.future : nextPage.future;
   }

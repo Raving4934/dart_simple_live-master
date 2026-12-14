@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_core/simple_live_core.dart';
 
 class SearchListController extends BasePageController<Object> {
   final _query = (keyword: '', mode: 0, generation: 0).obs;
@@ -29,18 +30,13 @@ class SearchListController extends BasePageController<Object> {
   }
 
   @override
-  Future<List<Object>> getData(int page, int pageSize) async {
+  Future<LivePage<Object>> getData(int page) async {
     final query = _query.value;
     if (query.keyword.isEmpty) {
-      return [];
+      return const LivePage(items: [], hasMore: false);
     }
-    if (query.mode == 1) {
-      // 搜索主播
-      var result = await site.liveSite.searchAnchors(query.keyword, page: page);
-      return result.items;
-    }
-    var result = await site.liveSite.searchRooms(query.keyword, page: page);
-
-    return result.items;
+    return query.mode == 1
+        ? site.liveSite.searchAnchors(query.keyword, page: page)
+        : site.liveSite.searchRooms(query.keyword, page: page);
   }
 }

@@ -11,8 +11,6 @@ class CategoryDetailController extends BasePageController<LiveRoomItem> {
   });
 
   @override
-  Future<List<LiveRoomItem>> getData(int page, int pageSize) async {
-    var result = await site.liveSite.getCategoryRooms(subCategory, page: page);
-    return result.items;
-  }
+  Future<LivePage<LiveRoomItem>> getData(int page) =>
+      site.liveSite.getCategoryRooms(subCategory, page: page);
 }
