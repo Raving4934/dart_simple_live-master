@@ -77,40 +77,38 @@ class DanmuShieldPage extends GetView<DanmuShieldController> {
               description: '点击任意规则即可移除；例如 /\\d+/ 可屏蔽所有数字',
             ),
           ),
-          Obx(() {
-            final rules = controller.settingsController.shieldList;
-            return SliveGlassSurface(
-              variant: SliveGlassVariant.panel,
-              enableBackdropBlur: false,
-              padding: const EdgeInsets.all(14),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (rules.isEmpty) {
-                    return const SizedBox(
-                      height: 92,
-                      child: _EmptyRules(),
-                    );
-                  }
-                  return ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 92),
-                    child: Wrap(
-                      runSpacing: 10,
-                      spacing: 10,
-                      children: rules
-                          .map(
-                            (rule) => _ShieldRuleChip(
-                              rule: rule,
-                              maxWidth: constraints.maxWidth,
-                              onRemove: () => controller.remove(rule),
-                            ),
-                          )
-                          .toList(growable: false),
-                    ),
+          SliveGlassSurface(
+            variant: SliveGlassVariant.panel,
+            enableBackdropBlur: false,
+            padding: const EdgeInsets.all(14),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Obx(() {
+                final rules = controller.settingsController.shieldList;
+                if (rules.isEmpty) {
+                  return const SizedBox(
+                    height: 92,
+                    child: _EmptyRules(),
                   );
-                },
-              ),
-            );
-          }),
+                }
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 92),
+                  child: Wrap(
+                    runSpacing: 10,
+                    spacing: 10,
+                    children: rules
+                        .map(
+                          (rule) => _ShieldRuleChip(
+                            rule: rule,
+                            maxWidth: constraints.maxWidth,
+                            onRemove: () => controller.remove(rule),
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
+                );
+              }),
+            ),
+          ),
         ],
       ),
     );
