@@ -1,4 +1,5 @@
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -93,8 +94,11 @@ class FollowInfoController extends BaseController {
       return;
     }
 
-    final confirmed = await Get.dialog<bool>(
-      AlertDialog(
+    final confirmed = await showDialog<bool>(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: const Text('确认迁移'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

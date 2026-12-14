@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:simple_live_app/app/theme/legacy_cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/widgets/glass/slive_glass_surface.dart';
 

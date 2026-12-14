@@ -9,7 +9,7 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/hive_registrar.g.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';

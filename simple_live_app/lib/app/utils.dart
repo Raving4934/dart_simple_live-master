@@ -7,7 +7,7 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
@@ -57,8 +57,11 @@ class Utils {
     bool selectable = false,
     List<Widget>? actions,
   }) async {
-    var result = await Get.dialog(
-      AlertDialog(
+    var result = await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: Text(title),
         content: Container(
           constraints: const BoxConstraints(
@@ -91,10 +94,17 @@ class Utils {
   /// - `content` 内容
   /// - `title` 弹窗标题
   /// - `confirm` 确认按钮内容，留空为确定
-  static Future<bool> showMessageDialog(String content,
-      {String title = '', String confirm = '', bool selectable = false}) async {
-    var result = await Get.dialog(
-      AlertDialog(
+  static Future<bool> showMessageDialog(
+    String content, {
+    String title = '',
+    String confirm = '',
+    bool selectable = false,
+  }) async {
+    var result = await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: Text(title),
         content: Padding(
           padding: AppStyle.edgeInsetsV12,
@@ -137,7 +147,7 @@ class Utils {
         width: width + MediaQuery.of(context).padding.right,
         padding: EdgeInsets.only(right: MediaQuery.of(context).padding.right),
         decoration: BoxDecoration(
-          color: Get.theme.cardColor,
+          color: Theme.of(Get.context!).cardColor,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(4),
             bottomLeft: Radius.circular(4),
@@ -163,7 +173,7 @@ class Utils {
                   ),
                   title: Text(
                     title,
-                    style: Get.textTheme.titleMedium,
+                    style: Theme.of(Get.context!).textTheme.titleMedium,
                   ),
                 ),
                 Divider(
@@ -207,7 +217,10 @@ class Utils {
             ListTile(
               minVerticalPadding: 10,
               contentPadding: const EdgeInsets.only(left: 16, right: 8),
-              title: Text(title, style: Get.textTheme.titleMedium),
+              title: Text(
+                title,
+                style: Theme.of(Get.context!).textTheme.titleMedium,
+              ),
               trailing: IconButton(
                 tooltip: '关闭',
                 onPressed: Get.back,
@@ -235,8 +248,11 @@ class Utils {
     String cancel = '',
     TextValidate? validate,
   }) {
-    return Get.dialog<String>(
-      _EditTextDialog(
+    return showDialog<String>(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => _EditTextDialog(
         content: content,
         title: title,
         hintText: hintText,
@@ -252,8 +268,11 @@ class Utils {
     T value, {
     String title = '',
   }) async {
-    var result = await Get.dialog(
-      SimpleDialog(
+    var result = await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => SimpleDialog(
         title: Text(title),
         children: [
           RadioGroup<T>(
@@ -283,12 +302,16 @@ class Utils {
     Widget? title,
     List<Widget>? actions,
   }) async {
-    var result = await Get.dialog(
-      AlertDialog(
+    var result = await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: title ?? const Text("帮助"),
         scrollable: true,
         content: SingleChildScrollView(child: ListBody(children: content)),
-        actions: actions ??
+        actions:
+            actions ??
             [
               TextButton(
                 onPressed: Get.back,
@@ -320,8 +343,11 @@ class Utils {
     T value, {
     String title = '',
   }) async {
-    var result = await Get.dialog(
-      SimpleDialog(
+    var result = await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => SimpleDialog(
         title: Text(title),
         children: [
           RadioGroup<T>(
@@ -356,8 +382,11 @@ class Utils {
         currentVersionNum: currentVer,
         currentBuildNum: currentBuild,
       )) {
-        Get.dialog(
-          AlertDialog(
+        showDialog(
+          context: Get.context!,
+          barrierColor: Colors.black54,
+          animationStyle: AppStyle.dialogAnimationStyle,
+          builder: (context) => AlertDialog(
             title: Text(
               "发现新版本 ${versionInfo.version}",
               textAlign: TextAlign.center,

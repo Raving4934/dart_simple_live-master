@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
@@ -738,7 +738,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           padding: AppStyle.edgeInsetsA12,
           child: Text(
             "聊天区",
-            style: Get.textTheme.titleSmall,
+            style: Theme.of(Get.context!).textTheme.titleSmall,
           ),
         ),
         SettingsCard(
@@ -788,7 +788,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           padding: AppStyle.edgeInsetsA12,
           child: Text(
             "更多设置",
-            style: Get.textTheme.titleSmall,
+            style: Theme.of(Get.context!).textTheme.titleSmall,
           ),
         ),
         SettingsCard(

@@ -1,4 +1,4 @@
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class SliveRadii {
   static const double control = 16;

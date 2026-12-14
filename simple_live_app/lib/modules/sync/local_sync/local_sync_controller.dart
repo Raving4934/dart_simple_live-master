@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -280,7 +280,7 @@ class LocalSyncController extends BaseController {
               Text(
                 '配对码  ${service.pairingCode.value}',
                 textAlign: TextAlign.center,
-                style: Get.textTheme.titleLarge?.copyWith(
+                style: Theme.of(Get.context!).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                   letterSpacing: 2,
                 ),

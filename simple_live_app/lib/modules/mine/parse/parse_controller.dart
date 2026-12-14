@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -59,52 +60,64 @@ class ParseController extends GetxController {
         return;
       }
       if (isClosed) return;
-      var result = await Get.dialog(SimpleDialog(
-        title: const Text("选择清晰度"),
-        children: qualites
-            .map(
-              (e) => ListTile(
-                title: Text(
-                  e.quality,
-                  textAlign: TextAlign.center,
+      var result = await showDialog(
+        context: Get.context!,
+        barrierColor: Colors.black54,
+        animationStyle: AppStyle.dialogAnimationStyle,
+        builder: (context) => SimpleDialog(
+          title: const Text("选择清晰度"),
+          children: qualites
+              .map(
+                (e) => ListTile(
+                  title: Text(
+                    e.quality,
+                    textAlign: TextAlign.center,
+                  ),
+                  onTap: () {
+                    Get.back(result: e);
+                  },
                 ),
-                onTap: () {
-                  Get.back(result: e);
-                },
-              ),
-            )
-            .toList(),
-      ));
+              )
+              .toList(),
+        ),
+      );
       if (result == null) {
         return;
       }
       SmartDialog.showLoading(msg: "");
-      var playUrl =
-          await site.liveSite.getPlayUrls(detail: detail, quality: result);
+      var playUrl = await site.liveSite.getPlayUrls(
+        detail: detail,
+        quality: result,
+      );
       if (isClosed) return;
       SmartDialog.dismiss(status: SmartStatus.loading);
-      await Get.dialog(SimpleDialog(
-        title: const Text("选择线路"),
-        children: playUrl.urls
-            .asMap()
-            .entries
-            .map(
-              (entry) => ListTile(
-                title: Text("线路${entry.key + 1}"),
-                subtitle: Text(
-                  entry.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+      await showDialog(
+        context: Get.context!,
+        barrierColor: Colors.black54,
+        animationStyle: AppStyle.dialogAnimationStyle,
+        builder: (context) => SimpleDialog(
+          title: const Text("选择线路"),
+          children: playUrl.urls
+              .asMap()
+              .entries
+              .map(
+                (entry) => ListTile(
+                  title: Text("线路${entry.key + 1}"),
+                  subtitle: Text(
+                    entry.value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: entry.value));
+                    Get.back();
+                    SmartDialog.showToast("已复制直链");
+                  },
                 ),
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: entry.value));
-                  Get.back();
-                  SmartDialog.showToast("已复制直链");
-                },
-              ),
-            )
-            .toList(growable: false),
-      ));
+              )
+              .toList(growable: false),
+        ),
+      );
     } catch (e) {
       SmartDialog.showToast("读取直链失败");
     } finally {

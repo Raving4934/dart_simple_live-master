@@ -27,9 +27,6 @@ class RoutePath {
   /// 其他设置
   static const kSettingsOther = "/settings/other";
 
-  /// 赞助
-  static const kSponsor = "/sponsor";
-
   /// 历史记录
   static const kHistory = "/user/history";
 
@@ -63,9 +60,6 @@ class RoutePath {
   /// 数据同步
   static const kLocalSync = "/local_sync";
 
-  /// 兼容旧版的数据同步入口（当前仅提供局域网同步）
-  static const kSync = "/sync";
-
   /// 扫描
   static const kSyncScan = "/sync/scan";
 
@@ -81,6 +75,4 @@ class RoutePath {
   /// 远程同步-WebDAVConfig
   static const kRemoteSyncWebDavConfig = "/remote_sync/webDAVConfig";
 
-  /// 测试页面
-  static const kTest = "/test";
 }

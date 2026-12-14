@@ -10,7 +10,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/sites.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/modules/mine/account/account_controller.dart';
 import 'package:simple_live_app/modules/mine/account/bilibili/qr_login_controller.dart';
 import 'package:simple_live_app/modules/mine/account/bilibili/web_login_controller.dart';
@@ -641,14 +641,22 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      GetMaterialApp(
+      MaterialApp(
+        navigatorKey: Get.key,
+        navigatorObservers: [GetObserver(null, Get.routing)],
         theme: AppStyle.light(
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6F8FD8)),
         ),
         home: const Scaffold(body: Text('account home')),
       ),
     );
-    unawaited(Get.to<void>(() => const Scaffold(body: Text('QR login'))));
+    unawaited(
+      Get.key.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('QR login')),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       final controller = await prepareQrLogin();
@@ -686,7 +694,9 @@ void main() {
     'Web login returns true after its own cookie and profile commit',
     (tester) async {
       await tester.pumpWidget(
-        GetMaterialApp(
+        MaterialApp(
+          navigatorKey: Get.key,
+          navigatorObservers: [GetObserver(null, Get.routing)],
           theme: AppStyle.light(
             colorScheme: ColorScheme.fromSeed(
               seedColor: const Color(0xFF6F8FD8),
@@ -695,7 +705,13 @@ void main() {
           home: const Scaffold(body: Text('account home')),
         ),
       );
-      unawaited(Get.to<void>(() => const Scaffold(body: Text('Web login'))));
+      unawaited(
+        Get.key.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Web login')),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         final cookieManager = _PendingCookieManager();
@@ -732,7 +748,9 @@ void main() {
         '${isBilibili ? 'Bilibili' : 'Douyin'} ${isLogout ? 'logout confirmation' : 'cookie dialog'} belongs to its starting session',
         (tester) async {
           await tester.pumpWidget(
-            GetMaterialApp(
+            MaterialApp(
+              navigatorKey: Get.key,
+              navigatorObservers: [GetObserver(null, Get.routing)],
               theme: AppStyle.light(
                 colorScheme: ColorScheme.fromSeed(
                   seedColor: const Color(0xFF6F8FD8),

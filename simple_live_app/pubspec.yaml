@@ -9,8 +9,6 @@ environment:
 dependencies: 
   flutter: 
     sdk: flutter
-  flutter_localizations: 
-    sdk: flutter
 
   simple_live_core:
     path: ../simple_live_core
@@ -29,7 +27,8 @@ dependencies:
   pinyin: ^3.3.0
   qr_flutter: ^4.1.0 # 二维码生成
   dynamic_color: ^2.1.0 # 动态颜色
-  material_ui: ^1.13.0 # 新组件的主题兼容层
+  material_ui: ^1.13.0 # 应用与插件共用的 Material 组件
+  cupertino_ui: ^1.1.8 # 原生 Cupertino 组件与返回手势
   path: ^1.9.1
   udp: ^5.0.3 # UDP
   fractional_indexing_dart: ^1.0.7

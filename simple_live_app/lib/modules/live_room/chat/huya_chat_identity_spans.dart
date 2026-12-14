@@ -1,4 +1,4 @@
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_chat_badge_style.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_fans_badge.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_noble_badge.dart';

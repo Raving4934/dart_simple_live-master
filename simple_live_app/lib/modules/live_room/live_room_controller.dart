@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -1355,7 +1355,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
             () => SwitchListTile(
               title: Text(
                 "启用定时关闭",
-                style: Get.textTheme.titleMedium,
+                style: Theme.of(Get.context!).textTheme.titleMedium,
               ),
               value: autoExitEnable.value,
               onChanged: (e) {
@@ -1371,7 +1371,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
               enabled: autoExitEnable.value,
               title: Text(
                 "自动关闭时间：${autoExitMinutes.value ~/ 60}小时${autoExitMinutes.value % 60}分钟",
-                style: Get.textTheme.titleMedium,
+                style: Theme.of(Get.context!).textTheme.titleMedium,
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {

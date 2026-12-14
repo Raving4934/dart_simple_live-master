@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get_core/src/get_main.dart';
@@ -46,25 +47,29 @@ class AppStyleSettingController extends GetxController {
   }
 
   SliveBackgroundStyle get backgroundStyle => SliveBackgroundStyle(
-        source: backgroundSource.value,
-        preset: backgroundPreset.value,
-        customColor: Color(customBackgroundColor.value),
-      );
+    source: backgroundSource.value,
+    preset: backgroundPreset.value,
+    customColor: Color(customBackgroundColor.value),
+  );
 
   void loadAppearancePreferences() {
-    styleColor.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kStyleColor, 0xff3498db);
+    styleColor.value = LocalStorageService.instance.getValue(
+      LocalStorageService.kStyleColor,
+      0xff3498db,
+    );
 
-    isDynamic.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kIsDynamic, false);
+    isDynamic.value = LocalStorageService.instance.getValue(
+      LocalStorageService.kIsDynamic,
+      false,
+    );
     final storedGlassMode = LocalStorageService.instance.getValue(
       LocalStorageService.kGlassMode,
       SliveGlassMode.soft.index,
     );
     glassMode.value =
         storedGlassMode >= 0 && storedGlassMode < SliveGlassMode.values.length
-            ? SliveGlassMode.values[storedGlassMode]
-            : SliveGlassMode.soft;
+        ? SliveGlassMode.values[storedGlassMode]
+        : SliveGlassMode.soft;
 
     backgroundSource.value = SliveBackgroundSource.fromId(
       LocalStorageService.instance.getValue(
@@ -110,8 +115,10 @@ class AppStyleSettingController extends GetxController {
   void fontReset() {
     if (Platform.isWindows) {
       curFontName.value = "Microsoft YaHei";
-      LocalStorageService.instance
-          .setValue(LocalStorageService.kCustomFont, curFontName.value);
+      LocalStorageService.instance.setValue(
+        LocalStorageService.kCustomFont,
+        curFontName.value,
+      );
     } else {
       curFontName.value = null;
       LocalStorageService.instance.removeValue(LocalStorageService.kCustomFont);
@@ -120,8 +127,10 @@ class AppStyleSettingController extends GetxController {
 
   void changeFontFamily() {
     curFontName.value = curFontModel.value?.id;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kCustomFont, curFontName.value);
+    LocalStorageService.instance.setValue(
+      LocalStorageService.kCustomFont,
+      curFontName.value,
+    );
     SmartDialog.showToast("已设置全局字体为${curFontModel.value?.name}");
   }
 
@@ -166,14 +175,16 @@ class AppStyleSettingController extends GetxController {
             retryCount++;
             if (retryCount >= maxRetries) {
               Log.e(
-                  "Failed to download font file after $maxRetries attempts: $filePath\n$e",
-                  s);
+                "Failed to download font file after $maxRetries attempts: $filePath\n$e",
+                s,
+              );
               fontState.value = DownloadState.notDownloaded;
               SmartDialog.showToast("下载失败，请检查网络后重试");
               throw Exception("Failed to download $fileName: $e");
             }
             Log.w(
-                "Download failed, retrying ($retryCount/$maxRetries): $fileName");
+              "Download failed, retrying ($retryCount/$maxRetries): $fileName",
+            );
             await Future.delayed(const Duration(seconds: 1));
           }
         }
@@ -184,8 +195,10 @@ class AppStyleSettingController extends GetxController {
   }
 
   Future<void> userFontInit() async {
-    var fontName = LocalStorageService.instance
-        .getNullValue<String?>(LocalStorageService.kCustomFont, null);
+    var fontName = LocalStorageService.instance.getNullValue<String?>(
+      LocalStorageService.kCustomFont,
+      null,
+    );
     Log.d('获取当前字体$fontName');
     if (fontName != null && fontName != "Microsoft YaHei") {
       // 确认本地是否存在此字体
@@ -200,8 +213,9 @@ class AppStyleSettingController extends GetxController {
     curFontName.value = fontName;
     if (curFontName.value != null) {
       curFontModel.value = fontMap.keys.firstWhere(
-          (element) => element.id == curFontName.value,
-          orElse: () => fontMap.keys.first);
+        (element) => element.id == curFontName.value,
+        orElse: () => fontMap.keys.first,
+      );
     } else {
       curFontModel.value = fontMap.keys.first;
     }
@@ -237,8 +251,9 @@ class AppStyleSettingController extends GetxController {
 
   Future<void> fetchFonts() async {
     try {
-      final jsonStr =
-          await rootBundle.loadString('assets/fonts/fonts-manifest.json');
+      final jsonStr = await rootBundle.loadString(
+        'assets/fonts/fonts-manifest.json',
+      );
       final List<dynamic> list = json.decode(jsonStr);
       // 集合推导构造fontMap
       fontMap.assignAll(
@@ -301,8 +316,11 @@ class AppStyleSettingController extends GetxController {
   }
 
   void changeTheme() {
-    Get.dialog(
-      SimpleDialog(
+    showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => SimpleDialog(
         title: const Text("设置主题"),
         children: [
           RadioGroup<int>(
@@ -336,20 +354,15 @@ class AppStyleSettingController extends GetxController {
   void setTheme(int i) {
     final safeIndex = i >= 0 && i < ThemeMode.values.length ? i : 0;
     AppSettingsController.instance.themeMode.value = safeIndex;
-    final mode = ThemeMode.values[safeIndex];
 
     LocalStorageService.instance.setValue(
       LocalStorageService.kThemeMode,
       safeIndex,
     );
-    Get.changeThemeMode(mode);
   }
 
-  /// 兼容旧调用；语义明确为设置手动强调色。
-  void setStyleColor(int e) {
+  void setAccentColor(int e) {
     styleColor.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kStyleColor, e);
   }
-
-  void setAccentColor(int color) => setStyleColor(color);
 }

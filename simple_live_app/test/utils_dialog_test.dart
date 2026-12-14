@@ -1,4 +1,4 @@
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
@@ -10,7 +10,9 @@ void main() {
     String? result;
 
     await tester.pumpWidget(
-      GetMaterialApp(
+      MaterialApp(
+        navigatorKey: Get.key,
+        navigatorObservers: [GetObserver(null, Get.routing)],
         theme: AppStyle.light(
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xFF6F8FD8),
@@ -39,6 +41,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('保存'), findsOneWidget);
     expect(find.text('返回'), findsOneWidget);
+    final route = ModalRoute.of(tester.element(find.byType(TextField)))!;
+    expect(route.barrierColor, Colors.black54);
+    expect(route.barrierDismissible, isTrue);
+    expect(route.transitionDuration, const Duration(milliseconds: 300));
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 300));
 
     await tester.enterText(find.byType(TextField), '新值');
     await tester.tap(find.text('保存'));

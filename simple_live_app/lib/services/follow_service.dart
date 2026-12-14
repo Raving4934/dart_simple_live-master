@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart';
@@ -762,8 +763,11 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       return;
     }
     var content = generateJson();
-    Get.dialog(
-      AlertDialog(
+    showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: const Text("导出为文本"),
         content: TextField(
           controller: TextEditingController(text: content),
@@ -792,8 +796,11 @@ class FollowService extends GetxService with WidgetsBindingObserver {
 
   void inputText() async {
     final TextEditingController textController = TextEditingController();
-    await Get.dialog(
-      AlertDialog(
+    await showDialog(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => AlertDialog(
         title: const Text("从文本导入"),
         content: TextField(
           controller: textController,

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -17,8 +17,6 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/performance/slive_performance_trace.dart';
 import 'package:simple_live_app/app/slive_scroll_behavior.dart';
-import 'package:simple_live_app/app/theme/plugin_material_theme.dart';
-import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/listen_fourth_button.dart';
@@ -58,13 +56,20 @@ void main() {
 
 Future<void> bootstrapApplication() {
   return appPerformanceTrace.async('Slive.startup.bootstrap', () async {
-    appPerformanceTrace.sync('Slive.startup.media_kit', MediaKit.ensureInitialized);
+    appPerformanceTrace.sync(
+      'Slive.startup.media_kit',
+      MediaKit.ensureInitialized,
+    );
 
     // 保留原有并行关系；计时不能把 Rust 等待提前到服务初始化之前。
-    final rustInitialization =
-        appPerformanceTrace.async('Slive.startup.rust', RustLib.init);
+    final rustInitialization = appPerformanceTrace.async(
+      'Slive.startup.rust',
+      RustLib.init,
+    );
     await appPerformanceTrace.async(
-        'Slive.startup.file_migration', MigrationService.migrateData);
+      'Slive.startup.file_migration',
+      MigrationService.migrateData,
+    );
     await appPerformanceTrace.async('Slive.startup.hive', () async {
       await Hive.initFlutter(
         (!Platform.isAndroid && !Platform.isIOS)
@@ -76,7 +81,9 @@ Future<void> bootstrapApplication() {
     await Future.wait<void>([
       rustInitialization,
       appPerformanceTrace.async(
-          'Slive.startup.db_migration', MigrationService.migrateDataByVersion),
+        'Slive.startup.db_migration',
+        MigrationService.migrateDataByVersion,
+      ),
     ]);
     await appPerformanceTrace.async('Slive.startup.window', initWindow);
   });
@@ -100,9 +107,13 @@ Future initServices() async {
   Log.d("Init LocalStorage Service");
   final results = await Future.wait<Object?>([
     appPerformanceTrace.async(
-        'Slive.startup.package_info', PackageInfo.fromPlatform),
+      'Slive.startup.package_info',
+      PackageInfo.fromPlatform,
+    ),
     appPerformanceTrace.async(
-        'Slive.startup.settings_store', localStorageService.init),
+      'Slive.startup.settings_store',
+      localStorageService.init,
+    ),
     appPerformanceTrace.async('Slive.startup.database', dbService.init),
   ]);
   Utils.packageInfo = results.first! as PackageInfo;
@@ -110,7 +121,9 @@ Future initServices() async {
   Get.put(AppSettingsController());
 
   await appPerformanceTrace.async(
-      'Slive.startup.style', () => Get.put(AppStyleSettingController()).init());
+    'Slive.startup.style',
+    () => Get.put(AppStyleSettingController()).init(),
+  );
 
   Get.put(BiliBiliAccountService());
 
@@ -119,8 +132,10 @@ Future initServices() async {
   Get.lazyPut<SyncService>(() => SyncService(), fenix: true);
 
   // 这里仅测量 Get.put/onInit 的同步部分，不把后续异步任务计作已完成。
-  appPerformanceTrace.sync('Slive.startup.follow_registration',
-      () => Get.put(FollowService()));
+  appPerformanceTrace.sync(
+    'Slive.startup.follow_registration',
+    () => Get.put(FollowService()),
+  );
 
   Get.put(HistoryService());
 
@@ -306,12 +321,23 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    Get.locale = const Locale("zh", "CN");
+    Get.config(
+      logWriterCallback: (text, {bool? isError}) {
+        Log.addDebugLog(text, (isError ?? false) ? Colors.red : Colors.grey);
+        Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // 业务根组件已完成这一帧的 build/layout/paint；不代表 raster 完成、
       // 网络列表就绪或 Android 进程级冷启动耗时。
       appPerformanceTrace.instant('Slive.startup.first_app_post_frame');
-      unawaited(appPerformanceTrace.async(
-          'Slive.startup.deferred_services', startDeferredServices));
+      unawaited(
+        appPerformanceTrace.async(
+          'Slive.startup.deferred_services',
+          startDeferredServices,
+        ),
+      );
     });
   }
 
@@ -320,8 +346,6 @@ class _MyAppState extends State<MyApp> {
     final styleController = AppStyleSettingController.instance;
     return DynamicColorBuilder(
       builder: (light, dark) {
-        final lightDynamic = light == null ? null : toAppColorScheme(light);
-        final darkDynamic = dark == null ? null : toAppColorScheme(dark);
         return Obx(() {
           final isDynamicColor = styleController.isDynamic.value;
           final styleColor = Color(styleController.styleColor.value);
@@ -329,22 +353,23 @@ class _MyAppState extends State<MyApp> {
           // 背景动态取色始终基于系统的浅色中性色，再由主题层派生深色背景，
           // 避免把高饱和强调色或暗色 surface 直接放大为整页底色。
           final dynamicBackgroundSurface =
-              lightDynamic?.surfaceContainerLowest ?? lightDynamic?.surface;
+              light?.surfaceContainerLowest ?? light?.surface;
           final lightColorScheme =
-              lightDynamic != null && darkDynamic != null && isDynamicColor
-                  ? lightDynamic
-                  : ColorScheme.fromSeed(
-                      seedColor: styleColor,
-                      brightness: Brightness.light,
-                    );
+              light != null && dark != null && isDynamicColor
+              ? light
+              : ColorScheme.fromSeed(
+                  seedColor: styleColor,
+                  brightness: Brightness.light,
+                );
           final darkColorScheme =
-              lightDynamic != null && darkDynamic != null && isDynamicColor
-                  ? darkDynamic
-                  : ColorScheme.fromSeed(
-                      seedColor: styleColor,
-                      brightness: Brightness.dark,
-                    );
-          return GetMaterialApp(
+              light != null && dark != null && isDynamicColor
+              ? dark
+              : ColorScheme.fromSeed(
+                  seedColor: styleColor,
+                  brightness: Brightness.dark,
+                );
+          return MaterialApp(
+            navigatorKey: Get.key,
             title: "Slive",
             scrollBehavior: const SliveScrollBehavior(),
             theme: AppStyle.light(
@@ -364,27 +389,18 @@ class _MyAppState extends State<MyApp> {
             themeMode: ThemeMode
                 .values[Get.find<AppSettingsController>().themeMode.value],
             initialRoute: RoutePath.kIndex,
-            getPages: AppPages.routes,
-            // 普通页面交给 Flutter 当前平台的原生转场实现。Android 使用
-            // PredictiveBackPageTransitionsBuilder，并在合适时动画化页面快照，
-            // 避免每一帧重新栅格化整棵设置页组件树。
-            defaultTransition: Transition.native,
-            transitionDuration: SliveMotion.route,
-            popGesture: Platform.isIOS || Platform.isMacOS,
+            onGenerateRoute: AppPages.onGenerateRoute,
             //国际化
             locale: const Locale("zh", "CN"),
-            localizationsDelegates: appMaterialLocalizationsDelegates,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             supportedLocales: const [Locale("zh", "CN")],
-            logWriterCallback: (text, {bool? isError}) {
-              Log.addDebugLog(
-                  text, (isError ?? false) ? Colors.red : Colors.grey);
-              Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
-            },
             //debugShowCheckedModeBanner: false,
-            navigatorObservers: [FlutterSmartDialog.observer],
+            navigatorObservers: [
+              GetObserver(null, Get.routing),
+              FlutterSmartDialog.observer,
+            ],
             builder: FlutterSmartDialog.init(
               loadingBuilder: ((msg) => const AppLoaddingWidget()),
-              styleBuilder: AppSmartDialogTheme.material,
               // 尊重系统字体设置，同时限制极端缩放，避免移动端控件跳位。
               builder: (context, child) {
                 final mediaQuery = MediaQuery.of(context);
@@ -398,7 +414,7 @@ class _MyAppState extends State<MyApp> {
                     children: [
                       //侧键返回
                       _AppInteractionShell(
-                        child: AppSmartDialogTheme(child: child!),
+                        child: child!,
                       ),
 
                       //查看DEBUG日志按钮
@@ -413,8 +429,13 @@ class _MyAppState extends State<MyApp> {
                             child: ElevatedButton(
                               child: const Text("DEBUG LOG"),
                               onPressed: () {
-                                Get.bottomSheet(
-                                  const DebugLogPage(),
+                                showModalBottomSheet(
+                                  context: Get.context!,
+                                  barrierColor: Colors.black54,
+                                  sheetAnimationStyle:
+                                      AppStyle.bottomSheetAnimationStyle,
+                                  backgroundColor: Colors.transparent,
+                                  builder: (context) => const DebugLogPage(),
                                 );
                               },
                             ),
@@ -488,13 +509,15 @@ class _AppInteractionShellState extends State<_AppInteractionShell> {
     return RawGestureDetector(
       excludeFromSemantics: true,
       gestures: <Type, GestureRecognizerFactory>{
-        FourthButtonTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
-            FourthButtonTapGestureRecognizer>(
-          FourthButtonTapGestureRecognizer.new,
-          (instance) {
-            instance.onTapDown = (_) => unawaited(_handleBackAction());
-          },
-        ),
+        FourthButtonTapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<
+              FourthButtonTapGestureRecognizer
+            >(
+              FourthButtonTapGestureRecognizer.new,
+              (instance) {
+                instance.onTapDown = (_) => unawaited(_handleBackAction());
+              },
+            ),
       },
       child: KeyboardListener(
         focusNode: _keyboardFocusNode,

@@ -2,7 +2,8 @@
 
 import 'dart:async';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -179,8 +180,11 @@ class FollowUserController extends BasePageController<FollowUser> {
 
   // 弹出底部菜单栏
   void showBottomMenu(FollowUser item) {
-    Get.bottomSheet(
-      SafeArea(
+    showModalBottomSheet(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      sheetAnimationStyle: AppStyle.bottomSheetAnimationStyle,
+      builder: (context) => SafeArea(
         child: Wrap(
           children: [
             ListTile(
@@ -202,7 +206,7 @@ class FollowUserController extends BasePageController<FollowUser> {
           ],
         ),
       ),
-      backgroundColor: Get.theme.cardColor,
+      backgroundColor: Theme.of(Get.context!).cardColor,
     );
   }
 
@@ -215,8 +219,11 @@ class FollowUserController extends BasePageController<FollowUser> {
         ? tags.first
         : filterMode.value;
 
-    Get.dialog<void>(
-      _FollowTagDialog(
+    showDialog<void>(
+      context: Get.context!,
+      barrierColor: Colors.black54,
+      animationStyle: AppStyle.dialogAnimationStyle,
+      builder: (context) => _FollowTagDialog(
         follow: follow,
         tags: tags,
         initialTag: initialTag,

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -355,7 +355,7 @@ class RemoteSyncRoomController extends BaseController {
           Text(
             currentRoomId.value,
             textAlign: TextAlign.center,
-            style: Get.textTheme.titleLarge,
+            style: Theme.of(Get.context!).textTheme.titleLarge,
           ),
           const Text(
             "请使用其他Simple Live客户端扫描上方二维码\n建立连接后可选择需要同步的数据",

@@ -1,7 +1,6 @@
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
-import 'package:simple_live_app/app/theme/plugin_material_theme.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Controller and service tests that exercise real notifications need the same
 /// overlay, Material types and localizations as the running application.
@@ -10,12 +9,9 @@ Future<void> pumpSmartDialogHost(WidgetTester tester) async {
     MaterialApp(
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
-      localizationsDelegates: appMaterialLocalizationsDelegates,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorObservers: [FlutterSmartDialog.observer],
-      builder: FlutterSmartDialog.init(
-        styleBuilder: AppSmartDialogTheme.material,
-        builder: (context, child) => AppSmartDialogTheme(child: child!),
-      ),
+      builder: FlutterSmartDialog.init(),
       home: const Scaffold(body: SizedBox()),
     ),
   );

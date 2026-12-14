@@ -1,4 +1,4 @@
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
@@ -17,6 +17,18 @@ class AppColors {
 }
 
 class AppStyle {
+  static const dialogAnimationStyle = AnimationStyle(
+    duration: Duration(milliseconds: 300),
+    curve: Curves.easeOutQuad,
+    reverseCurve: Curves.easeOutQuad,
+  );
+  static const bottomSheetAnimationStyle = AnimationStyle(
+    duration: Duration(milliseconds: 250),
+    reverseDuration: Duration(milliseconds: 200),
+    curve: Curves.linear,
+    reverseCurve: Curves.linear,
+  );
+
   static ThemeData light({
     String? fontFamily,
     ColorScheme? colorScheme,

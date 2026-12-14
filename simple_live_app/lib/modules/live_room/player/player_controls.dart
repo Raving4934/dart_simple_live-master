@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:flutter/gestures.dart';
-import 'package:simple_live_app/app/theme/legacy_material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -845,7 +845,7 @@ void showPlayerSettings(LiveRoomController controller) {
             padding: AppStyle.edgeInsetsH16,
             child: Text(
               "画面尺寸",
-              style: Get.textTheme.titleMedium,
+              style: Theme.of(Get.context!).textTheme.titleMedium,
             ),
           ),
           RadioGroup(
