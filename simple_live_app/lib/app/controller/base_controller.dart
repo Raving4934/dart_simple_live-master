@@ -60,6 +60,7 @@ class BasePageController<T> extends BaseController {
   int pageSize = 24;
   var canLoadMore = false.obs;
   var list = <T>[].obs;
+  int _dataGeneration = 0;
   Object? _refreshEntrypointToken;
   Future<void> Function()? _refreshEntrypoint;
 
@@ -80,19 +81,27 @@ class BasePageController<T> extends BaseController {
     _refreshEntrypoint = null;
   }
 
-  Future<void> refreshData() async {
-    if (loadding) return;
-    await _loadPage(1, replaceOnSuccess: true);
+  /// 更换数据源时同时重置分页和请求归属，旧请求不能提交结果或结束新加载。
+  /// 返回的代次可用于重建与旧数据源绑定的刷新组件。
+  @protected
+  int resetData() {
+    _dataGeneration++;
+    loadding = false;
+    currentPage = 1;
+    list.clear();
+    canLoadMore.value = false;
+    pageLoadding.value = false;
+    pageEmpty.value = false;
+    pageError.value = false;
+    notLogin.value = false;
+    errorMsg.value = '';
+    return _dataGeneration;
   }
 
-  Future<void> loadData() async {
-    if (loadding) return;
-    final requestedPage = currentPage;
-    await _loadPage(
-      requestedPage,
-      replaceOnSuccess: requestedPage == 1,
-    );
-  }
+  Future<void> refreshData() => _loadPage(1, replaceOnSuccess: true);
+
+  Future<void> loadData() =>
+      _loadPage(currentPage, replaceOnSuccess: currentPage == 1);
 
   Future<void> _loadPage(
     int requestedPage, {
@@ -100,7 +109,8 @@ class BasePageController<T> extends BaseController {
   }) async {
     // 这个 guard 必须位于 try/finally 之外。并发调用直接返回时不能执行
     // 正在进行的请求所拥有的 finally，否则会提前释放 loadding。
-    if (loadding) return;
+    if (loadding || isClosed) return;
+    final generation = _dataGeneration;
     loadding = true;
 
     final isFirstPage = requestedPage == 1;
@@ -112,6 +122,7 @@ class BasePageController<T> extends BaseController {
       pageLoadding.value = isFirstPage && list.isEmpty;
 
       final result = await getData(requestedPage, pageSize);
+      if (generation != _dataGeneration) return;
       // 只有请求成功后才推进页码；失败时 currentPage 保持原 next 页，便于重试。
       if (result.isNotEmpty) {
         currentPage = requestedPage + 1;
@@ -133,10 +144,14 @@ class BasePageController<T> extends BaseController {
     } catch (e) {
       // 刷新请求尚未成功前不触碰旧列表、currentPage 或 canLoadMore，因此失败
       // 后仍保留原数据和原 next 页码；第一页空列表仍显示页面错误。
-      handleError(e, showPageError: isFirstPage && list.isEmpty);
+      if (generation == _dataGeneration) {
+        handleError(e, showPageError: isFirstPage && list.isEmpty);
+      }
     } finally {
-      loadding = false;
-      pageLoadding.value = false;
+      if (generation == _dataGeneration) {
+        loadding = false;
+        pageLoadding.value = false;
+      }
     }
   }
 
@@ -170,6 +185,7 @@ class BasePageController<T> extends BaseController {
 
   @override
   void onClose() {
+    _dataGeneration++;
     _refreshEntrypointToken = null;
     _refreshEntrypoint = null;
     scrollController.dispose();

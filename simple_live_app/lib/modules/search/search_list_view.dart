@@ -38,42 +38,35 @@ class SearchListView extends StatelessWidget {
 
     return KeepAliveWrapper(
       child: Obx(
-        () => controller.searchMode.value == 0
-            ? PageGridView(
-                pageController: controller,
-                padding: listPadding,
-                firstRefresh: false,
-                mainAxisSpacing: SliveLayout.gridGap,
-                crossAxisSpacing: SliveLayout.gridGap,
-                crossAxisCount: roomColumnCount,
-                showPageLoadding: true,
-                showPCRefreshButton: false,
-                itemBuilder: (_, index) {
-                  final item = controller.list[index] as LiveRoomItem;
-                  return LiveRoomCard(controller.site, item);
-                },
-              )
-            : PageGridView(
-                padding: listPadding,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: SliveLayout.gridGap,
-                crossAxisCount: anchorColumnCount,
-                pageController: controller,
-                firstRefresh: false,
-                showPageLoadding: true,
-                showPCRefreshButton: false,
-                itemBuilder: (_, index) {
-                  final item = controller.list[index] as LiveAnchorItem;
-                  return _AnchorSearchCard(
-                    item: item,
-                    siteName: controller.site.name,
-                    onTap: () => AppNavigator.toLiveRoomDetail(
-                      site: controller.site,
-                      roomId: item.roomId,
-                    ),
-                  );
-                },
-              ),
+        () {
+          final isRoomSearch = controller.searchMode == 0;
+          return PageGridView(
+            key: ValueKey((tag, controller.queryGeneration)),
+            pageController: controller,
+            padding: listPadding,
+            firstRefresh: false,
+            mainAxisSpacing: isRoomSearch ? SliveLayout.gridGap : 10,
+            crossAxisSpacing: SliveLayout.gridGap,
+            crossAxisCount: isRoomSearch ? roomColumnCount : anchorColumnCount,
+            showPageLoadding: true,
+            showPCRefreshButton: false,
+            itemBuilder: (_, index) {
+              if (isRoomSearch) {
+                final item = controller.list[index] as LiveRoomItem;
+                return LiveRoomCard(controller.site, item);
+              }
+              final item = controller.list[index] as LiveAnchorItem;
+              return _AnchorSearchCard(
+                item: item,
+                siteName: controller.site.name,
+                onTap: () => AppNavigator.toLiveRoomDetail(
+                  site: controller.site,
+                  roomId: item.roomId,
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -143,10 +136,10 @@ class _AnchorSearchCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: colors.textPrimary,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.18,
-                        ),
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.18,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Wrap(
@@ -163,9 +156,9 @@ class _AnchorSearchCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: colors.textTertiary,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          color: colors.textTertiary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -203,10 +196,10 @@ class _StatusPill extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w800,
-              height: 1,
-            ),
+          color: color,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
       ),
     );
   }
