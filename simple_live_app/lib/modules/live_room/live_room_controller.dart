@@ -18,7 +18,6 @@ import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
-import 'package:simple_live_app/app/utils/async_single_flight.dart';
 import 'package:simple_live_app/app/utils/operation_generation.dart';
 import 'package:simple_live_app/app/utils/playback_url_policy.dart';
 import 'package:simple_live_app/app/utils/sandbox.dart';
@@ -58,8 +57,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   final OperationGeneration _roomGeneration = OperationGeneration();
   final OperationGeneration _playbackGeneration = OperationGeneration();
-  final AsyncSingleFlight<void> _playbackRecoveryFlight =
-      AsyncSingleFlight<void>();
+  int? _playerPlaybackGeneration;
+  int? _recoveringPlaybackGeneration;
+  Duration? _playbackPosition;
   Future<void> _playerOperation = Future<void>.value();
   int? _loadingDialogGeneration;
 
@@ -840,68 +840,38 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       return;
     }
 
-    final urls = List<String>.of(playUrl.urls);
-    final headers = playUrl.headers == null
+    playUrls.assignAll(playUrl.urls);
+    playHeaders = playUrl.headers == null
         ? null
         : Map<String, String>.of(playUrl.headers!);
-    playUrls.assignAll(urls);
-    playHeaders = headers;
-    currentLineIndex = 0;
-    currentLineInfo.value = "线路1";
-    mediaErrorRetryCount = 0;
-    _lastPlaybackError = null;
-    await _openPlaylist(
-      roomGeneration: roomGeneration,
-      playbackGeneration: playbackGeneration,
-      urls: urls,
-      headers: headers,
-      index: 0,
-    );
+    await changePlayLine(0, playbackGeneration: playbackGeneration);
   }
 
-  Future<void> changePlayLine(int index) async {
+  Future<void> changePlayLine(int index, {int? playbackGeneration}) async {
     if (index < 0 || index >= playUrls.length) return;
-    final roomGeneration = _roomGeneration.current;
-    final playbackGeneration = _playbackGeneration.next();
     currentLineIndex = index;
     mediaErrorRetryCount = 0;
     _lastPlaybackError = null;
-    await _openPlaylist(
-      roomGeneration: roomGeneration,
-      playbackGeneration: playbackGeneration,
-      urls: List<String>.of(playUrls),
-      headers:
-          playHeaders == null ? null : Map<String, String>.of(playHeaders!),
-      index: index,
+    // 初次地址加载沿用请求代次，让上游仍能报告本次打开失败。
+    await _openMedia(
+      _roomGeneration.current,
+      playbackGeneration ?? _playbackGeneration.next(),
     );
   }
 
-  List<Media> _buildMediaList(
-    List<String> urls,
-    Map<String, String>? headers,
-  ) {
-    final forceHttps = AppSettingsController.instance.playerForceHttps.value;
-    return urls
-        .map(
-          (url) => Media(
-            applyPlaybackUrlPolicy(url, forceHttps: forceHttps),
-            httpHeaders: headers,
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  Future<void> _openPlaylist({
-    required int roomGeneration,
-    required int playbackGeneration,
-    required List<String> urls,
-    required Map<String, String>? headers,
-    required int index,
-  }) async {
-    if (urls.isEmpty || index < 0 || index >= urls.length) return;
+  Future<void> _openMedia(int roomGeneration, int playbackGeneration) async {
+    final index = currentLineIndex;
     currentLineInfo.value = "线路${index + 1}";
     errorMsg.value = "";
-    final mediaList = _buildMediaList(urls, headers);
+    final media = Media(
+      applyPlaybackUrlPolicy(
+        playUrls[index],
+        forceHttps: AppSettingsController.instance.playerForceHttps.value,
+      ),
+      httpHeaders: playHeaders == null
+          ? null
+          : Map<String, String>.of(playHeaders!),
+    );
 
     await _queuePlayerOperation(() async {
       if (!_isPlaybackGenerationActive(
@@ -924,30 +894,32 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       )) {
         return;
       }
-      await player.open(Playlist(mediaList, index: index));
+      // 一个 open 对应一次尝试；线路选择只由本控制器负责。
+      _playerPlaybackGeneration = playbackGeneration;
+      _playbackPosition = null;
+      await player.open(media);
+      if (_isPlaybackGenerationActive(roomGeneration, playbackGeneration)) {
+        _playbackPosition = Duration.zero;
+      }
     });
-  }
-
-  Future<void> setPlayer() async {
-    final index = currentLineIndex;
-    if (index < 0 || index >= playUrls.length) return;
-    await _openPlaylist(
-      roomGeneration: _roomGeneration.current,
-      playbackGeneration: _playbackGeneration.current,
-      urls: List<String>.of(playUrls),
-      headers:
-          playHeaders == null ? null : Map<String, String>.of(playHeaders!),
-      index: index,
-    );
   }
 
   int mediaErrorRetryCount = 0;
   String? _lastPlaybackError;
 
   @override
-  void mediaPlaying(bool playing) {
-    super.mediaPlaying(playing);
-    if (!playing) return;
+  void mediaPosition(Duration position) {
+    final generation = _playerPlaybackGeneration;
+    final previous = _playbackPosition;
+    // playing 在媒体加载前就可能为 true；只接受当前已打开、未失败尝试的进度。
+    if (generation == null ||
+        previous == null ||
+        generation == _recoveringPlaybackGeneration ||
+        !_isPlaybackGenerationActive(_roomGeneration.current, generation) ||
+        position <= previous) {
+      return;
+    }
+    _playbackPosition = position;
     mediaErrorRetryCount = 0;
     _lastPlaybackError = null;
   }
@@ -961,54 +933,51 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   @override
   void mediaError(String error) {
     super.mediaError(error);
-    _lastPlaybackError = error;
+    if (_playerPlaybackGeneration == _playbackGeneration.current) {
+      _lastPlaybackError = error;
+    }
     unawaited(_recoverPlayback());
   }
 
-  Future<void> _recoverPlayback() {
+  Future<void> _recoverPlayback() async {
     final roomGeneration = _roomGeneration.current;
-    final playbackGeneration = _playbackGeneration.current;
-    return _playbackRecoveryFlight.run(() async {
-      if (!_isPlaybackGenerationActive(
-        roomGeneration,
-        playbackGeneration,
-      )) {
+    final playbackGeneration = _playerPlaybackGeneration;
+    if (playbackGeneration == null ||
+        playbackGeneration == _recoveringPlaybackGeneration ||
+        !_isPlaybackGenerationActive(roomGeneration, playbackGeneration)) {
+      return;
+    }
+    // 合并同一次失败的 error/completed，不阻止新 generation 接收自己的错误。
+    _recoveringPlaybackGeneration = playbackGeneration;
+
+    if (mediaErrorRetryCount < 2) {
+      final attempt = mediaErrorRetryCount + 1;
+      Log.d("播放中断，尝试第$attempt次恢复");
+      if (attempt > 1) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      if (!_isPlaybackGenerationActive(roomGeneration, playbackGeneration)) {
         return;
       }
-      if (currentLineIndex < 0 || currentLineIndex >= playUrls.length) return;
+      mediaErrorRetryCount = attempt;
+      await _openMedia(roomGeneration, _playbackGeneration.next());
+      return;
+    }
 
-      if (mediaErrorRetryCount < 2) {
-        final attempt = mediaErrorRetryCount + 1;
-        Log.d("播放中断，尝试第$attempt次恢复");
-        if (attempt > 1) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-          if (!_isPlaybackGenerationActive(
-            roomGeneration,
-            playbackGeneration,
-          )) {
-            return;
-          }
-        }
-        mediaErrorRetryCount = attempt;
-        await setPlayer();
-        return;
-      }
+    final nextIndex = currentLineIndex + 1;
+    if (nextIndex < playUrls.length) {
+      await changePlayLine(nextIndex);
+      return;
+    }
 
-      final nextIndex = currentLineIndex + 1;
-      if (nextIndex < playUrls.length) {
-        await changePlayLine(nextIndex);
-        return;
-      }
-
-      final lastError = _lastPlaybackError;
-      if (lastError == null || lastError.isEmpty) {
-        Log.d("播放结束，所有线路均已结束");
-        liveStatus.value = false;
-      } else {
-        errorMsg.value = "播放失败";
-        SmartDialog.showToast("播放失败:$lastError");
-      }
-    });
+    final lastError = _lastPlaybackError;
+    if (lastError == null || lastError.isEmpty) {
+      Log.d("播放结束，所有线路均已结束");
+      liveStatus.value = false;
+    } else {
+      errorMsg.value = "播放失败";
+      SmartDialog.showToast("播放失败:$lastError");
+    }
   }
 
   /// 读取SC
@@ -1250,8 +1219,6 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         groupValue: currentLineIndex,
         onChanged: (e) {
           Get.back();
-          //currentLineIndex = i;
-          //setPlayer();
           changePlayLine(e ?? 0);
         },
         child: ListView.builder(
@@ -1572,7 +1539,6 @@ $errorStackTrace''');
     _routeStartTimer = null;
     autoExitTimer?.cancel();
     _autoExitGraceTimer?.cancel();
-    danmakuTimer?.cancel();
     _chatFlushTimer?.cancel();
     _superChatTimer?.cancel();
     _superChatExpiryTimer?.cancel();
@@ -1598,11 +1564,10 @@ $errorStackTrace''');
           _huyaGiftQueue.clear();
           _chatMessageBuffer.clear();
           _pendingChatMessages.clear();
-          await HistoryService.instance.stop(
-            expectedRoomId: expectedHistoryId,
-          );
-          await closingDanmaku.stop();
-          danmakuMask.dispose();
+          await Future.wait<void>([
+            HistoryService.instance.stop(expectedRoomId: expectedHistoryId),
+            closingDanmaku.stop(),
+          ]).whenComplete(danmakuMask.dispose);
         },
         Priority.idle,
         debugLabel: 'slive-live-room-cleanup',

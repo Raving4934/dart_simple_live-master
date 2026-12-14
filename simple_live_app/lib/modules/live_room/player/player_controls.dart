@@ -769,8 +769,6 @@ void showLinesInfo(LiveRoomController controller) {
           minLeadingWidth: 16,
           onTap: () {
             Utils.hideRightDialog();
-            //controller.currentLineIndex = i;
-            //controller.setPlayer();
             controller.changePlayLine(i);
           },
         );

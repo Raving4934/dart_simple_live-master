@@ -870,6 +870,7 @@ class PlayerController extends BaseController
   StreamSubscription? _heightSubscription;
   StreamSubscription? _logSubscription;
   StreamSubscription? _playingSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription? _escSubscription;
   StreamSubscription? _spaceSubscription;
 
@@ -887,7 +888,6 @@ class PlayerController extends BaseController
 
     _playingSubscription = player.stream.playing.listen((event) {
       playerPausedState.value = !event;
-      mediaPlaying(event);
       if (event) {
         danmakuController?.resume();
         Log.d("Playing");
@@ -902,6 +902,7 @@ class PlayerController extends BaseController
         mediaEnd();
       }
     });
+    _positionSubscription = player.stream.position.listen(mediaPosition);
     _logSubscription = player.stream.log.listen((event) {
       Log.d("播放器日志：$event");
     });
@@ -943,6 +944,7 @@ class PlayerController extends BaseController
     _logSubscription?.cancel();
     _pipSubscription?.cancel();
     _playingSubscription?.cancel();
+    _positionSubscription?.cancel();
     _escSubscription?.cancel();
     _spaceSubscription?.cancel();
   }
@@ -957,7 +959,7 @@ class PlayerController extends BaseController
     // WakelockPlus.disable();
   }
 
-  void mediaPlaying(bool playing) {}
+  void mediaPosition(Duration position) {}
 
   Future<void> toggleOSDStats() async {
     showOSDStats.value = !showOSDStats.value;
