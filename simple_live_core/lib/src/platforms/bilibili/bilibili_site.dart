@@ -162,68 +162,28 @@ class BiliBiliSite implements LiveSite {
   @override
   Future<List<LivePlayQuality>> getPlayQualites(
       {required LiveRoomDetail detail}) async {
-    List<LivePlayQuality> qualities = [];
-    var result = await HttpClient.instance.getJson(
-      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
-      queryParameters: {
-        "room_id": detail.roomId,
-        "protocol": "0,1",
-        "format": "0,1,2",
-        "codec": "0,1",
-        "platform": "web",
-      },
-      header: await getHeader(),
-    );
-    var qualitiesMap = <int, String>{};
-    for (var item in result["data"]["playurl_info"]["playurl"]["g_qn_desc"]) {
-      qualitiesMap[int.tryParse(item["qn"].toString()) ?? 0] =
-          item["desc"].toString();
-    }
-
-    for (var item in result["data"]["playurl_info"]["playurl"]["stream"][0]
-        ["format"][0]["codec"][0]["accept_qn"]) {
-      var qualityItem = LivePlayQuality(
-        quality: qualitiesMap[item] ?? "未知清晰度",
-        data: item,
-      );
-      qualities.add(qualityItem);
-    }
-    return qualities;
+    final playInfo = await _getPlayInfo(detail);
+    final qualitiesMap = <int, String>{
+      for (final item in playInfo["g_qn_desc"] ?? const [])
+        int.tryParse(item["qn"].toString()) ?? 0: item["desc"].toString(),
+    };
+    final codec = _playCodecs(playInfo).firstOrNull;
+    return [
+      for (final qn in codec?["accept_qn"] ?? const [])
+        LivePlayQuality(quality: qualitiesMap[qn] ?? "未知清晰度", data: qn),
+    ];
   }
 
   @override
   Future<LivePlayUrl> getPlayUrls(
       {required LiveRoomDetail detail,
       required LivePlayQuality quality}) async {
-    List<String> urls = [];
-    var result = await HttpClient.instance.getJson(
-      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
-      queryParameters: {
-        "room_id": detail.roomId,
-        "protocol": "0,1",
-        "format": "0,2",
-        "codec": "0",
-        "platform": "web",
-        "qn": quality.data,
-      },
-      header: await getHeader(),
-    );
-    var streamList = result["data"]["playurl_info"]["playurl"]["stream"];
-    for (var streamItem in streamList) {
-      var formatList = streamItem["format"];
-      for (var formatItem in formatList) {
-        var codecList = formatItem["codec"];
-        for (var codecItem in codecList) {
-          var urlList = codecItem["url_info"];
-          var baseUrl = codecItem["base_url"].toString();
-          for (var urlItem in urlList) {
-            urls.add(
-              "${urlItem["host"]}$baseUrl${urlItem["extra"]}",
-            );
-          }
-        }
-      }
-    }
+    final playInfo = await _getPlayInfo(detail, quality: quality);
+    final urls = <String>[
+      for (final codec in _playCodecs(playInfo))
+        for (final item in codec["url_info"] ?? const [])
+          "${item["host"]}${codec["base_url"]}${item["extra"]}",
+    ];
     // 对链接进行排序，包含mcdn的在后
     urls.sort((a, b) {
       if (a.contains("mcdn")) {
@@ -241,6 +201,32 @@ class BiliBiliSite implements LiveSite {
       },
     );
   }
+
+  Future<Map> _getPlayInfo(LiveRoomDetail detail,
+      {LivePlayQuality? quality}) async {
+    final result = await HttpClient.instance.getJson(
+      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
+      queryParameters: {
+        "room_id": detail.roomId,
+        "protocol": "0,1",
+        "format": quality == null ? "0,1,2" : "0,2",
+        "codec": quality == null ? "0,1" : "0",
+        "platform": "web",
+        if (quality != null) "qn": quality.data,
+      },
+      header: await getHeader(),
+    );
+    if (result is! Map || result["code"] != 0) {
+      throw CoreError("哔哩哔哩播放信息暂时不可用，请稍后重试");
+    }
+    return result["data"]?["playurl_info"]?["playurl"] ?? const {};
+  }
+
+  Iterable<Map> _playCodecs(Map playInfo) =>
+      (playInfo["stream"] as List? ?? const [])
+          .expand((stream) => stream["format"] as List? ?? const [])
+          .expand((format) => format["codec"] as List? ?? const [])
+          .cast<Map>();
 
   @override
   Future<LivePage<LiveRoomItem>> getRecommendRooms({int page = 1}) async {
