@@ -13,8 +13,7 @@ void main() {
     FollowUserTag(id: 'offline', tag: '未开播', userId: const []),
   ];
 
-  test('关注列表使用原生滚动物理且卡片 Key 按用户身份稳定', () {
-    expect(followUserUsesNativeScrollPhysics, isTrue);
+  test('关注列表卡片 Key 按用户身份稳定', () {
     expect(
       followUserStableCardKey('huya-room-1'),
       followUserStableCardKey('huya-room-1'),
@@ -57,8 +56,9 @@ void main() {
     await tester.pump();
 
     final barFinder = find.byKey(const ValueKey('follow-filter-bar'));
-    final selectionFinder =
-        find.byKey(const ValueKey('follow-filter-selection'));
+    final selectionFinder = find.byKey(
+      const ValueKey('follow-filter-selection'),
+    );
     final barRect = tester.getRect(barFinder);
     final allRect = tester.getRect(
       find.byKey(const ValueKey('follow-filter-slot-all')),
@@ -72,9 +72,9 @@ void main() {
     expect(allRect.left, closeTo(barRect.left + 3, 0.5));
     expect(offlineRect.right, lessThan(barRect.left + 310));
 
-    final selectedDecoration = tester
-        .widget<DecoratedBox>(selectionFinder)
-        .decoration as BoxDecoration;
+    final selectedDecoration =
+        tester.widget<DecoratedBox>(selectionFinder).decoration
+            as BoxDecoration;
     expect(selectedDecoration.border, isNull);
     expect(selectedDecoration.boxShadow, isNull);
     expect(find.byType(BackdropFilter), findsNothing);

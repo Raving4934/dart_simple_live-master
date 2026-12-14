@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show AsyncCallback;
+import 'package:flutter/foundation.dart'
+    show AsyncCallback, defaultTargetPlatform;
 import 'package:simple_live_app/app/theme/legacy_material.dart';
-import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -16,9 +16,10 @@ import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 /// iOS/macOS 保留系统弹性，其它平台使用直接的边界减速；始终允许内容不足
 /// 一屏时下拉刷新。
 ScrollPhysics get slivePlatformScrollPhysics =>
-    Platform.isIOS || Platform.isMacOS
-        ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
-        : const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+    defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS
+    ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+    : const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
 /// 首页、关注、分类共用的原生刷新容器。
 ///
@@ -206,7 +207,6 @@ class PageGridView extends StatelessWidget {
     this.showPCRefreshButton = true,
     this.mainAxisExtent,
     this.cacheExtent = 360,
-    this.useNativeScrollPhysics,
     super.key,
   });
 
@@ -223,77 +223,40 @@ class PageGridView extends StatelessWidget {
   final double? mainAxisExtent;
   final double cacheExtent;
 
-  /// 未指定时 Android 默认使用原生刷新和滚动物理，避免详情、搜索、历史页
-  /// 继续被旧版 EasyRefresh 套用弹性减速。其它平台保持原有默认行为，
-  /// 首页等显式指定的页面不受影响；false 仍可选择兼容模式。
-  final bool? useNativeScrollPhysics;
-
   bool get _isDesktop =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   Widget build(BuildContext context) {
-    final useNativeScroll = useNativeScrollPhysics ??
-        Theme.of(context).platform == TargetPlatform.android;
     // 网格和状态层分开订阅：加载/错误状态切换不再重建刷新容器与 GridView。
-    // 兼容模式仍直接将 ScrollView 交给 EasyRefresh，避免无界嵌套 viewport。
     return Stack(
       children: [
         Obx(
-          () => useNativeScroll
-              ? _buildNativeScrollable()
-              : EasyRefresh(
-                  header: MaterialHeader(
-                    completeDuration: const Duration(milliseconds: 400),
-                  ),
-                  footer: MaterialFooter(
-                    completeDuration: const Duration(milliseconds: 400),
-                  ),
-                  scrollController: pageController.scrollController,
-                  controller: pageController.easyRefreshController,
-                  firstRefresh: firstRefresh,
-                  onLoad: pageController.loadData,
-                  onRefresh: pageController.refreshData,
-                  child: _buildGrid(),
-                ),
+          () => SliveNativeRefreshView(
+            refreshController: pageController,
+            onRefresh: pageController.refreshData,
+            onLoad: pageController.loadData,
+            canLoadMore: () => pageController.canLoadMore.value,
+            isLoading: () => pageController.loadding,
+            firstRefresh: firstRefresh,
+            child: _buildGrid(),
+          ),
         ),
         Positioned.fill(
           child: Obx(
-            () => Stack(children: _buildStatusLayer()),
+            () => Stack(children: _buildStatusLayer(context)),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildNativeScrollable() {
-    return SliveNativeRefreshView(
-      refreshController: pageController,
-      onRefresh: () async {
-        await pageController.refreshData();
-      },
-      onLoad: () async {
-        await pageController.loadData();
-      },
-      canLoadMore: () => pageController.canLoadMore.value,
-      isLoading: () => pageController.loadding,
-      firstRefresh: firstRefresh,
-      child: _buildGrid(
-        controller: pageController.scrollController,
-        physics: slivePlatformScrollPhysics,
-      ),
-    );
-  }
-
-  Widget _buildGrid({
-    ScrollController? controller,
-    ScrollPhysics? physics,
-  }) {
+  Widget _buildGrid() {
     final itemCount = pageController.list.length;
     if (mainAxisExtent case final extent?) {
       return GridView.builder(
-        controller: controller,
-        physics: physics,
+        controller: pageController.scrollController,
+        physics: slivePlatformScrollPhysics,
         padding: padding,
         scrollCacheExtent: ScrollCacheExtent.pixels(cacheExtent),
         itemCount: itemCount,
@@ -309,8 +272,8 @@ class PageGridView extends StatelessWidget {
     }
 
     return MasonryGridView.count(
-      controller: controller,
-      physics: physics,
+      controller: pageController.scrollController,
+      physics: slivePlatformScrollPhysics,
       padding: padding,
       cacheExtent: cacheExtent,
       itemCount: itemCount,
@@ -321,16 +284,16 @@ class PageGridView extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildStatusLayer() {
+  List<Widget> _buildStatusLayer(BuildContext context) {
     final hasItems = pageController.list.isNotEmpty;
-    final canUseDesktopActions = _isDesktop &&
+    final canUseDesktopActions =
+        _isDesktop &&
         hasItems &&
-        pageController.canLoadMore.value &&
         !pageController.pageLoadding.value &&
         !pageController.pageEmpty.value;
 
     return [
-      if (canUseDesktopActions)
+      if (canUseDesktopActions && pageController.canLoadMore.value)
         Positioned(
           bottom: 0,
           left: 0,
@@ -348,7 +311,7 @@ class PageGridView extends StatelessWidget {
           right: 12,
           child: IconButton(
             style: IconButton.styleFrom(
-              backgroundColor: Get.theme.cardColor.withAlpha(200),
+              backgroundColor: Theme.of(context).cardColor.withAlpha(200),
               elevation: 0,
             ),
             onPressed: pageController.refreshData,

@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import 'package:simple_live_app/app/log.dart';
 
-import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_core/simple_live_core.dart';
@@ -54,7 +53,6 @@ class BaseController extends GetxController {
 
 class BasePageController<T> extends BaseController {
   final ScrollController scrollController = ScrollController();
-  final EasyRefreshController easyRefreshController = EasyRefreshController();
   int currentPage = 1;
   var canLoadMore = false.obs;
   var list = <T>[].obs;
@@ -166,11 +164,6 @@ class BasePageController<T> extends BaseController {
     final refreshEntrypoint = _refreshEntrypoint;
     if (refreshEntrypoint != null) {
       unawaited(refreshEntrypoint());
-      return;
-    }
-    // EasyRefresh 没有显式解绑旧 State；没有挂载的列表时不调用旧入口。
-    if (scrollController.hasClients) {
-      easyRefreshController.callRefresh();
     }
   }
 
@@ -180,7 +173,6 @@ class BasePageController<T> extends BaseController {
     _refreshEntrypointToken = null;
     _refreshEntrypoint = null;
     scrollController.dispose();
-    easyRefreshController.dispose();
     super.onClose();
   }
 }

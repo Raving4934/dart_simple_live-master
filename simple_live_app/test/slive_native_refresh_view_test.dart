@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:simple_live_app/app/theme/legacy_material.dart';
-import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -9,54 +10,59 @@ import 'package:simple_live_app/app/slive_scroll_behavior.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
 
 void main() {
-  testWidgets('Android 分页网格默认原生刷新，不再套用 EasyRefresh 弹性', (tester) async {
+  testWidgets('Android 分页网格统一原生刷新与 Clamping 物理', (tester) async {
     final controller = BasePageController<String>()..list.add('room');
     addTearDown(controller.onClose);
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(platform: TargetPlatform.android),
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          crossAxisCount: 1,
-          mainAxisExtent: 100,
-          itemBuilder: (_, index) => Text(controller.list[index]),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: PageGridView(
+            pageController: controller,
+            crossAxisCount: 1,
+            mainAxisExtent: 100,
+            itemBuilder: (_, index) => Text(controller.list[index]),
+          ),
         ),
       ),
-    ));
-    expect(find.byType(EasyRefresh), findsNothing);
+    );
     expect(find.byType(RefreshIndicator), findsOneWidget);
-    expect(tester.widget<GridView>(find.byType(GridView)).physics,
-        isA<ClampingScrollPhysics>());
+    expect(
+      tester.widget<GridView>(find.byType(GridView)).physics,
+      isA<ClampingScrollPhysics>(),
+    );
   });
 
   testWidgets('嵌套纵向列表结束滚动不能触发外层加载更多', (tester) async {
     final inner = ScrollController();
     addTearDown(inner.dispose);
     var loads = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          onRefresh: () async {},
-          onLoad: () async {
-            loads++;
-          },
-          child: ListView(
-            children: [
-              SizedBox(
-                height: 200,
-                child: ListView.builder(
-                  controller: inner,
-                  itemExtent: 50,
-                  itemCount: 10,
-                  itemBuilder: (_, i) => Text('inner $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            onRefresh: () async {},
+            onLoad: () async {
+              loads++;
+            },
+            child: ListView(
+              children: [
+                SizedBox(
+                  height: 200,
+                  child: ListView.builder(
+                    controller: inner,
+                    itemExtent: 50,
+                    itemCount: 10,
+                    itemBuilder: (_, i) => Text('inner $i'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 1000),
-            ],
+                const SizedBox(height: 1000),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
     inner.jumpTo(inner.position.maxScrollExtent);
     await tester.pump();
     expect(loads, 0);
@@ -67,23 +73,25 @@ void main() {
     addTearDown(scroll.dispose);
     final pending = Completer<void>();
     var loads = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          onRefresh: () async {},
-          onLoad: () {
-            loads++;
-            return pending.future;
-          },
-          child: ListView.builder(
-            controller: scroll,
-            itemExtent: 100,
-            itemCount: 30,
-            itemBuilder: (_, i) => Text('item $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            onRefresh: () async {},
+            onLoad: () {
+              loads++;
+              return pending.future;
+            },
+            child: ListView.builder(
+              controller: scroll,
+              itemExtent: 100,
+              itemCount: 30,
+              itemBuilder: (_, i) => Text('item $i'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     final end = scroll.position.maxScrollExtent;
     scroll.jumpTo(end - 100);
     await tester.pump();
@@ -104,22 +112,33 @@ void main() {
     TargetPlatform.windows,
     TargetPlatform.linux,
   ]) {
-    testWidgets('$platform 分页网格保留旧版默认刷新策略', (tester) async {
+    testWidgets('$platform 分页网格统一刷新并使用平台滚动物理', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final controller = BasePageController<String>()..list.add('room');
       addTearDown(controller.onClose);
-      await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(platform: platform),
-        home: Scaffold(
-          body: PageGridView(
-            pageController: controller,
-            crossAxisCount: 1,
-            mainAxisExtent: 100,
-            itemBuilder: (_, index) => Text(controller.list[index]),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: Scaffold(
+            body: PageGridView(
+              pageController: controller,
+              crossAxisCount: 1,
+              mainAxisExtent: 100,
+              itemBuilder: (_, index) => Text(controller.list[index]),
+            ),
           ),
         ),
-      ));
-      expect(find.byType(EasyRefresh), findsOneWidget);
-      expect(find.byType(SliveNativeRefreshView), findsNothing);
+      );
+      expect(find.byType(SliveNativeRefreshView), findsOneWidget);
+      final physics = tester.widget<GridView>(find.byType(GridView)).physics;
+      expect(
+        physics,
+        platform == TargetPlatform.iOS || platform == TargetPlatform.macOS
+            ? isA<BouncingScrollPhysics>()
+            : isA<ClampingScrollPhysics>(),
+      );
+      expect(physics!.parent, isA<AlwaysScrollableScrollPhysics>());
       expect(tester.takeException(), isNull);
     });
   }
@@ -127,18 +146,19 @@ void main() {
   testWidgets('Android 瀑布流分支也默认原生刷新', (tester) async {
     final controller = BasePageController<String>()..list.add('masonry room');
     addTearDown(controller.onClose);
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(platform: TargetPlatform.android),
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          crossAxisCount: 2,
-          itemBuilder: (_, index) =>
-              SizedBox(height: 80, child: Text(controller.list[index])),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: PageGridView(
+            pageController: controller,
+            crossAxisCount: 2,
+            itemBuilder: (_, index) =>
+                SizedBox(height: 80, child: Text(controller.list[index])),
+          ),
         ),
       ),
-    ));
-    expect(find.byType(EasyRefresh), findsNothing);
+    );
     expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(find.text('masonry room'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -148,23 +168,25 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     var loads = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          onRefresh: () async {},
-          onLoad: () async {
-            loads++;
-          },
-          child: ListView.builder(
-            controller: scroll,
-            physics: slivePlatformScrollPhysics,
-            itemExtent: 100,
-            itemCount: 50,
-            itemBuilder: (_, i) => Text('item $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            onRefresh: () async {},
+            onLoad: () async {
+              loads++;
+            },
+            child: ListView.builder(
+              controller: scroll,
+              physics: slivePlatformScrollPhysics,
+              itemExtent: 100,
+              itemCount: 50,
+              itemBuilder: (_, i) => Text('item $i'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     scroll.jumpTo(scroll.position.maxScrollExtent - 800);
     await tester.pump();
     expect(loads, 0);
@@ -182,24 +204,26 @@ void main() {
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
       var loads = 0;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SliveNativeRefreshView(
-            onRefresh: () async {},
-            onLoad: () async {
-              loads++;
-            },
-            canLoadMore: () => guard != 'no-more',
-            isLoading: () => guard == 'loading',
-            child: ListView.builder(
-              controller: scroll,
-              itemExtent: 100,
-              itemCount: 30,
-              itemBuilder: (_, i) => Text('item $i'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SliveNativeRefreshView(
+              onRefresh: () async {},
+              onLoad: () async {
+                loads++;
+              },
+              canLoadMore: () => guard != 'no-more',
+              isLoading: () => guard == 'loading',
+              child: ListView.builder(
+                controller: scroll,
+                itemExtent: 100,
+                itemCount: 30,
+                itemBuilder: (_, i) => Text('item $i'),
+              ),
             ),
           ),
         ),
-      ));
+      );
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pump();
       expect(loads, 0);
@@ -211,20 +235,22 @@ void main() {
       ..list.addAll(List.generate(60, (i) => i));
     addTearDown(controller.onClose);
     var builds = 0;
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(platform: TargetPlatform.android),
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          crossAxisCount: 1,
-          mainAxisExtent: 100,
-          itemBuilder: (_, index) {
-            builds++;
-            return Text('room ${controller.list[index]}');
-          },
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: PageGridView(
+            pageController: controller,
+            crossAxisCount: 1,
+            mainAxisExtent: 100,
+            itemBuilder: (_, index) {
+              builds++;
+              return Text('room ${controller.list[index]}');
+            },
+          ),
         ),
       ),
-    ));
+    );
     controller.scrollController.jumpTo(500);
     await tester.pumpAndSettle();
     final beforeBuilds = builds;
@@ -245,20 +271,23 @@ void main() {
       ..currentPage = 2
       ..canLoadMore.value = true;
     addTearDown(controller.onClose);
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(platform: TargetPlatform.android),
-      scrollBehavior: const SliveScrollBehavior(),
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          crossAxisCount: 1,
-          mainAxisExtent: 100,
-          itemBuilder: (_, i) => Text('room ${controller.list[i]}'),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        scrollBehavior: const SliveScrollBehavior(),
+        home: Scaffold(
+          body: PageGridView(
+            pageController: controller,
+            crossAxisCount: 1,
+            mainAxisExtent: 100,
+            itemBuilder: (_, i) => Text('room ${controller.list[i]}'),
+          ),
         ),
       ),
-    ));
-    controller.scrollController
-        .jumpTo(controller.scrollController.position.maxScrollExtent);
+    );
+    controller.scrollController.jumpTo(
+      controller.scrollController.position.maxScrollExtent,
+    );
     await tester.pump();
     expect(controller.requests, [2]);
     expect(controller.loadding, isTrue);
@@ -289,18 +318,20 @@ void main() {
   testWidgets('首次刷新与交互刷新共享同一个进行中的任务', (tester) async {
     final pending = Completer<void>();
     var refreshes = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          firstRefresh: true,
-          onRefresh: () {
-            refreshes++;
-            return pending.future;
-          },
-          child: ListView(children: const [Text('room')]),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            firstRefresh: true,
+            onRefresh: () {
+              refreshes++;
+              return pending.future;
+            },
+            child: ListView(children: const [Text('room')]),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     expect(refreshes, 1);
     final refresh = tester
@@ -321,22 +352,24 @@ void main() {
     addTearDown(scroll.dispose);
     final pendingLoad = Completer<void>();
     var refreshes = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          onRefresh: () async {
-            refreshes++;
-          },
-          onLoad: () => pendingLoad.future,
-          child: ListView.builder(
-            controller: scroll,
-            itemExtent: 100,
-            itemCount: 30,
-            itemBuilder: (_, i) => Text('item $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            onRefresh: () async {
+              refreshes++;
+            },
+            onLoad: () => pendingLoad.future,
+            child: ListView.builder(
+              controller: scroll,
+              itemExtent: 100,
+              itemCount: 30,
+              itemBuilder: (_, i) => Text('item $i'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pump();
     final refresh = tester
@@ -355,22 +388,24 @@ void main() {
     addTearDown(scroll.dispose);
     final pendingRefresh = Completer<void>();
     var loads = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          onRefresh: () => pendingRefresh.future,
-          onLoad: () async {
-            loads++;
-          },
-          child: ListView.builder(
-            controller: scroll,
-            itemExtent: 100,
-            itemCount: 30,
-            itemBuilder: (_, i) => Text('item $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            onRefresh: () => pendingRefresh.future,
+            onLoad: () async {
+              loads++;
+            },
+            child: ListView.builder(
+              controller: scroll,
+              itemExtent: 100,
+              itemCount: 30,
+              itemBuilder: (_, i) => Text('item $i'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     final refreshing = tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();

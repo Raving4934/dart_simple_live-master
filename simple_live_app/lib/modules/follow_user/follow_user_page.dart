@@ -20,9 +20,6 @@ import 'package:simple_live_app/widgets/page_grid_view.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 
 @visibleForTesting
-const bool followUserUsesNativeScrollPhysics = true;
-
-@visibleForTesting
 Key followUserStableCardKey(String itemId) =>
     ValueKey<String>('follow-user-$itemId');
 
@@ -39,7 +36,8 @@ class FollowUserPage extends GetView<FollowUserController> {
     var cardColumnCount = width ~/ 200;
     if (cardColumnCount < 2) cardColumnCount = 2;
 
-    final bottomContentPadding = mediaQuery.viewPadding.bottom +
+    final bottomContentPadding =
+        mediaQuery.viewPadding.bottom +
         (isPortrait
             ? SliveLayout.bottomDockHeight + SliveLayout.bottomDockGap + 14
             : 16);
@@ -70,11 +68,11 @@ class FollowUserPage extends GetView<FollowUserController> {
         title: Text(
           '关注用户',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: context.sliveColors.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.28,
-              ),
+            color: context.sliveColors.textPrimary,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.28,
+          ),
         ),
         actions: [
           SizedBox(
@@ -117,7 +115,6 @@ class FollowUserPage extends GetView<FollowUserController> {
                       pageController: controller,
                       firstRefresh: true,
                       showPCRefreshButton: false,
-                      useNativeScrollPhysics: followUserUsesNativeScrollPhysics,
                       itemBuilder: (_, index) {
                         final item = controller.list[index];
                         final site = Sites.allSites[item.siteId]!;
@@ -142,7 +139,9 @@ class FollowUserPage extends GetView<FollowUserController> {
                       child: Obx(
                         () {
                           final hideRemoveButton = AppSettingsController
-                              .instance.hideRemoveFollowButton.value;
+                              .instance
+                              .hideRemoveFollowButton
+                              .value;
                           return PageGridView(
                             pageController: controller,
                             padding: listPadding,
@@ -151,8 +150,6 @@ class FollowUserPage extends GetView<FollowUserController> {
                             crossAxisSpacing: SliveLayout.gridGap,
                             crossAxisCount: cardColumnCount,
                             showPCRefreshButton: false,
-                            useNativeScrollPhysics:
-                                followUserUsesNativeScrollPhysics,
                             itemBuilder: (_, index) {
                               final item = controller.list[index];
                               final liveRoomItem = LiveRoomItem(
@@ -245,8 +242,9 @@ class FollowFilterBar extends StatelessWidget {
                   id: options[index].id,
                   text: options[index].tag,
                   selected: options[index].id == selectedId,
-                  indicatorColor:
-                      options[index].tag == '直播中' ? colors.success : null,
+                  indicatorColor: options[index].tag == '直播中'
+                      ? colors.success
+                      : null,
                   onTap: () => onSelected(options[index]),
                 ),
               ],
@@ -292,8 +290,9 @@ class _FollowFilterSegmentState extends State<_FollowFilterSegment> {
     final colors = context.sliveColors;
     final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final selectionDuration =
-        reduceMotion ? Duration.zero : SliveMotion.selection;
+    final selectionDuration = reduceMotion
+        ? Duration.zero
+        : SliveMotion.selection;
     final pressDuration = reduceMotion ? Duration.zero : SliveMotion.press;
     final activeColor = Color.lerp(
       theme.colorScheme.primary,
@@ -446,7 +445,8 @@ class _FollowLiveStatusDotState extends State<_FollowLiveStatusDot>
   }
 
   void _syncAnimation() {
-    final shouldAnimate = !MediaQuery.disableAnimationsOf(context) &&
+    final shouldAnimate =
+        !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
     if (_isAnimating == shouldAnimate) return;
     _isAnimating = shouldAnimate;
@@ -556,21 +556,21 @@ class _FollowRefreshButton extends StatelessWidget {
               ),
               child: updating
                   ? reduceMotion
-                      ? Icon(
-                          Icons.sync_rounded,
-                          key: const ValueKey('refreshing-static'),
-                          size: 20,
-                          color: context.sliveColors.textSecondary,
-                        )
-                      : SizedBox.square(
-                          key: const ValueKey('refreshing-progress'),
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            strokeCap: StrokeCap.round,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        )
+                        ? Icon(
+                            Icons.sync_rounded,
+                            key: const ValueKey('refreshing-static'),
+                            size: 20,
+                            color: context.sliveColors.textSecondary,
+                          )
+                        : SizedBox.square(
+                            key: const ValueKey('refreshing-progress'),
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              strokeCap: StrokeCap.round,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          )
                   : Icon(
                       Icons.refresh_rounded,
                       key: const ValueKey('refresh-idle'),
@@ -611,9 +611,9 @@ class _FollowMoreMenuButton extends StatelessWidget {
         child: Text(
           label,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       );
     }

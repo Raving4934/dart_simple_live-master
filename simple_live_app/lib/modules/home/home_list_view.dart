@@ -34,9 +34,9 @@ class _HomeListViewState extends State<HomeListView> {
     final mediaQuery = MediaQuery.of(context);
     final bottomPadding = mediaQuery.orientation == Orientation.portrait
         ? mediaQuery.viewPadding.bottom +
-            SliveLayout.bottomDockHeight +
-            SliveLayout.bottomDockGap +
-            20
+              SliveLayout.bottomDockHeight +
+              SliveLayout.bottomDockGap +
+              20
         : 12.0;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -67,7 +67,6 @@ class _HomeListViewState extends State<HomeListView> {
             crossAxisCount: columnCount,
             mainAxisExtent: mainAxisExtent,
             cacheExtent: HomeListView.resolveCacheExtent(constraints.maxHeight),
-            useNativeScrollPhysics: true,
             itemBuilder: (_, i) {
               final item = controller.list[i];
               return LiveRoomCard(

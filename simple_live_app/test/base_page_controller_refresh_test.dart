@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:simple_live_app/app/theme/legacy_material.dart';
-import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -59,8 +58,9 @@ void main() {
 
     await tester.pumpWidget(_pageGridApp(controller));
     await tester.pump();
-    controller.scrollController
-        .jumpTo(controller.scrollController.position.maxScrollExtent);
+    controller.scrollController.jumpTo(
+      controller.scrollController.position.maxScrollExtent,
+    );
     await tester.pump();
     expect(controller.requests, [2]);
 
@@ -92,8 +92,9 @@ void main() {
 
     await tester.pumpWidget(_pageGridApp(controller));
     await tester.pump();
-    controller.scrollController
-        .jumpTo(controller.scrollController.position.maxScrollExtent);
+    controller.scrollController.jumpTo(
+      controller.scrollController.position.maxScrollExtent,
+    );
     await tester.pump();
 
     controller.scrollController.jumpTo(0);
@@ -115,8 +116,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('legacy EasyRefresh 页面仍由 scrollToTopOrRefresh 触发刷新',
-      (tester) async {
+  testWidgets('列表卸载后顶部刷新入口解除绑定', (tester) async {
     final controller = _RefreshProbeController()
       ..list.addAll(List.generate(4, (index) => index));
     addTearDown(controller.onClose);
@@ -128,7 +128,6 @@ void main() {
             pageController: controller,
             crossAxisCount: 1,
             mainAxisExtent: 100,
-            useNativeScrollPhysics: false,
             itemBuilder: (_, index) => Text('${controller.list[index]}'),
           ),
         ),
@@ -141,7 +140,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
 
-    expect(find.byType(EasyRefresh), findsOneWidget);
+    expect(find.byType(SliveNativeRefreshView), findsOneWidget);
     expect(controller.refreshCalls, 1);
     controller.refreshCompletion.complete();
     await tester.pumpAndSettle();
@@ -212,34 +211,38 @@ void main() {
     addTearDown(controller.onClose);
     final pending = Completer<void>();
     var loads = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SliveNativeRefreshView(
-          refreshController: controller,
-          onRefresh: () => pending.future,
-          onLoad: () async {
-            loads++;
-          },
-          child: ListView.builder(
-            controller: controller.scrollController,
-            itemCount: 30,
-            itemExtent: 100,
-            itemBuilder: (_, i) => Text('room $i'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliveNativeRefreshView(
+            refreshController: controller,
+            onRefresh: () => pending.future,
+            onLoad: () async {
+              loads++;
+            },
+            child: ListView.builder(
+              controller: controller.scrollController,
+              itemCount: 30,
+              itemExtent: 100,
+              itemBuilder: (_, i) => Text('room $i'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     controller.scrollToTopOrRefresh();
     // show() 尚在展开动画中，还没调用业务 onRefresh，也必须阻止新分页。
-    controller.scrollController
-        .jumpTo(controller.scrollController.position.maxScrollExtent);
+    controller.scrollController.jumpTo(
+      controller.scrollController.position.maxScrollExtent,
+    );
     await tester.pump();
     expect(loads, 0);
     await tester.pump(const Duration(milliseconds: 300));
     pending.complete();
     await tester.pumpAndSettle();
-    controller.scrollController
-        .jumpTo(controller.scrollController.position.maxScrollExtent - 20);
+    controller.scrollController.jumpTo(
+      controller.scrollController.position.maxScrollExtent - 20,
+    );
     await tester.pump();
     expect(loads, 1);
   });
@@ -294,7 +297,6 @@ Widget _pageGridApp(BasePageController<int> controller) {
         pageController: controller,
         crossAxisCount: 1,
         mainAxisExtent: 100,
-        useNativeScrollPhysics: true,
         itemBuilder: (_, index) => Text('${controller.list[index]}'),
       ),
     ),

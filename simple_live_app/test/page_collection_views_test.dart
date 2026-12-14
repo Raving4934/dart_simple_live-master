@@ -1,5 +1,4 @@
 import 'package:simple_live_app/app/theme/legacy_material.dart';
-import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -8,7 +7,6 @@ import 'package:simple_live_app/modules/category/category_list_controller.dart';
 import 'package:simple_live_app/modules/category/category_list_view.dart';
 import 'package:simple_live_app/modules/home/home_list_view.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
-import 'package:simple_live_app/widgets/page_list_view.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 
 void main() {
@@ -18,7 +16,7 @@ void main() {
     expect(HomeListView.resolveCacheExtent(1600), 420);
   });
 
-  testWidgets('PageGridView 直接交给 EasyRefresh 的网格可以正常布局', (tester) async {
+  testWidgets('PageGridView 的固定高度网格使用统一原生刷新', (tester) async {
     final controller = _StaticPageController(['房间 A', '房间 B']);
     addTearDown(controller.onClose);
 
@@ -29,7 +27,6 @@ void main() {
             pageController: controller,
             crossAxisCount: 2,
             mainAxisExtent: 100,
-            useNativeScrollPhysics: false,
             itemBuilder: (context, index) => Center(
               child: Text(controller.list[index]),
             ),
@@ -39,7 +36,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(EasyRefresh), findsOneWidget);
+    expect(find.byType(SliveNativeRefreshView), findsOneWidget);
     expect(find.text('房间 A'), findsOneWidget);
     expect(find.text('房间 B'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -56,7 +53,6 @@ void main() {
             pageController: controller,
             crossAxisCount: 2,
             mainAxisExtent: 100,
-            useNativeScrollPhysics: true,
             itemBuilder: (context, index) => Center(
               child: Text(controller.list[index]),
             ),
@@ -86,7 +82,6 @@ void main() {
             crossAxisCount: 1,
             mainAxisExtent: 100,
             firstRefresh: true,
-            useNativeScrollPhysics: true,
             itemBuilder: (context, index) => Text(controller.list[index]),
           ),
         ),
@@ -140,33 +135,33 @@ void main() {
     final list = tester.widget<ListView>(find.byType(ListView));
     expect(list.physics, isA<ClampingScrollPhysics>());
     expect(find.byType(RefreshIndicator), findsOneWidget);
-    expect(find.byType(EasyRefresh), findsNothing);
     expect(find.text('分类 14'), findsOneWidget);
     expect(find.text('分类 15'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('PageListView 直接交给 EasyRefresh 的列表可以正常布局', (tester) async {
-    final controller = _StaticPageController(['结果 A', '结果 B']);
+  testWidgets('桌面最后一页仍能刷新，但不再显示加载更多', (tester) async {
+    final controller = _RefreshTrackingPageController(['末页房间']);
     addTearDown(controller.onClose);
-
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.linux),
         home: Scaffold(
-          body: PageListView(
+          body: PageGridView(
             pageController: controller,
-            itemBuilder: (context, index) => SizedBox(
-              height: 64,
-              child: Center(child: Text(controller.list[index])),
-            ),
+            crossAxisCount: 1,
+            mainAxisExtent: 100,
+            itemBuilder: (_, index) => Text(controller.list[index]),
           ),
         ),
       ),
     );
-    await tester.pump();
 
-    expect(find.text('结果 A'), findsOneWidget);
-    expect(find.text('结果 B'), findsOneWidget);
+    expect(find.text('加载更多'), findsNothing);
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pump();
+    expect(controller.refreshCalls, 1);
+    expect(find.text('末页房间'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
