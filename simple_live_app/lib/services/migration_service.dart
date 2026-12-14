@@ -12,44 +12,39 @@ import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
 class MigrationService {
-  /// 将Hive数据迁移到Application Support
-  static Future migrateData() async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      return;
-    }
-    var hiveFileList = [
-      "followuser",
-      //旧版本写错成hostiry了
-      "hostiry",
-      "followusertag",
-      "localstorage",
-      "danmushield",
-    ];
-    try {
-      var newDir = await getApplicationSupportDirectory();
-      var hiveFile = File(p.join(newDir.path, "followuser.hive"));
-      if (await hiveFile.exists()) {
-        return;
-      }
-
-      var oldDir = await getApplicationDocumentsDirectory();
-      for (var element in hiveFileList) {
-        var oldFile = File(p.join(oldDir.path, "$element.hive"));
-        if (await oldFile.exists()) {
-          var fileName = "$element.hive";
-          if (element == "hostiry") {
-            fileName = "history.hive";
-          }
-          await oldFile.copy(p.join(newDir.path, fileName));
-          await oldFile.delete();
+  /// 逐文件迁往 Application Support；失败交由启动页处理，避免打开空盒子。
+  static Future<void> migrateData() async {
+    if (Platform.isAndroid || Platform.isIOS) return;
+    final oldDir = await getApplicationDocumentsDirectory();
+    final newDir = await getApplicationSupportDirectory();
+    await newDir.create(recursive: true);
+    const boxes = {
+      'followuser': 'followuser',
+      'history': 'history',
+      'hostiry': 'history', // 兼容旧版本的拼写错误。
+      'followusertag': 'followusertag',
+      'localstorage': 'localstorage',
+      'danmushield': 'danmushield',
+    };
+    for (final box in boxes.entries) {
+      final source = File(p.join(oldDir.path, '${box.key}.hive'));
+      final target = File(p.join(newDir.path, '${box.value}.hive'));
+      // 已有目标优先；目录相同时也不删除同路径的文件及锁。
+      if (!await source.exists() || await target.exists()) continue;
+      final staging = File('${target.path}.migrating');
+      try {
+        await source.copy(staging.path);
+        await staging.rename(target.path);
+        await source.delete();
+        final lock = File(p.join(oldDir.path, '${box.key}.lock'));
+        if (await lock.exists()) {
+          await lock.delete();
         }
-        var lockFile = File(p.join(oldDir.path, "$element.lock"));
-        if (await lockFile.exists()) {
-          await lockFile.delete();
+      } finally {
+        if (await staging.exists()) {
+          await staging.delete();
         }
       }
-    } catch (e) {
-      Log.logPrint(e);
     }
   }
 
