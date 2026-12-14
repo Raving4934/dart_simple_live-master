@@ -32,6 +32,14 @@ jobs:
       - name: Disable Flutter analytics
         run: flutter config --no-analytics
 
+      # window_manager/nativeapi now compiles C++ through Dart build hooks,
+      # including for host-side Flutter tests. MediaKit also builds a C bridge.
+      - name: Install native test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang g++ pkg-config libgtk-3-dev libx11-dev libxi-dev
+
       - name: Restore app packages
         working-directory: simple_live_app
         run: flutter pub get

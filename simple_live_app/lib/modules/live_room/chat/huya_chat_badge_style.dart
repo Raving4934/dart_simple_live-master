@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 
 /// 虎牙聊天身份牌的公共视觉 token。
 ///

@@ -2,14 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 
+import 'support/test_platform_file.dart';
+
 void main() {
   group('关注列表文件传输', () {
     test('导出通过 saveFile 直接写入 UTF-8 bytes', () async {
-      final picker = _RecordingFilePicker('/selected/follow.json');
+      final picker = _RecordingFilePicker(
+        Uri.parse('content://documents/follow.json'),
+      );
       const jsonText = '{"name":"测试用户"}';
 
       final saved = await saveFollowJsonExport(
@@ -21,8 +26,10 @@ void main() {
       expect(saved, isTrue);
       expect(picker.dialogTitle, '导出关注列表');
       expect(picker.fileName, 'SimpleLive_1234.json');
-      expect(picker.type, FileType.custom);
-      expect(picker.allowedExtensions, const ['json']);
+      expect(picker.mimeType, 'application/json');
+      expect(picker.darwinOptions.saveExtensions, const ['json']);
+      expect(picker.windowsOptions.saveExtensions, const ['json']);
+      expect(picker.linuxOptions.saveExtensions, const ['json']);
       expect(picker.bytes, Uint8List.fromList(utf8.encode(jsonText)));
     });
 
@@ -36,33 +43,16 @@ void main() {
       expect(saved, isFalse);
     });
 
-    test('导入优先读取 SAF 返回的内存数据', () async {
-      final file = PlatformFile(
-        name: 'follow.json',
-        size: 18,
-        bytes: Uint8List.fromList(
-          const [
-            123,
-            34,
-            110,
-            97,
-            109,
-            101,
-            34,
-            58,
-            34,
-            230,
-            181,
-            139,
-            232,
-            175,
-            149,
-            34,
-            125
-          ],
+    test('通过文件选择器读取没有磁盘路径的文件', () async {
+      final file = TestPlatformFile(
+        uri: Uri.parse('content://documents/follow.json'),
+        xFile: XFile.fromData(
+          Uint8List.fromList(utf8.encode('{"name":"测试"}')),
+          name: 'follow.json',
         ),
       );
 
+      expect(file.path, isNull);
       expect(await readFollowJsonImport(file), '{"name":"测试"}');
     });
 
@@ -75,18 +65,25 @@ void main() {
       await jsonFile.writeAsString('{"siteId":"huya"}');
 
       final content = await readFollowJsonImport(
-        PlatformFile(
-          name: 'follow.json',
-          size: await jsonFile.length(),
-          path: jsonFile.path,
+        TestPlatformFile(
+          uri: jsonFile.uri,
+          xFile: XFile(jsonFile.path),
         ),
       );
 
       expect(content, '{"siteId":"huya"}');
     });
 
-    test('选择器既未返回 bytes 也未返回路径时明确失败', () async {
-      final file = PlatformFile(name: 'follow.json', size: 0);
+    test('所选文件读取失败时向调用方传递错误', () async {
+      final tempDirectory = await Directory.systemTemp.createTemp(
+        'slive-follow-missing-',
+      );
+      addTearDown(() => tempDirectory.delete(recursive: true));
+      final missingFile = File('${tempDirectory.path}/missing.json');
+      final file = TestPlatformFile(
+        uri: missingFile.uri,
+        xFile: XFile(missingFile.path),
+      );
 
       await expectLater(
         readFollowJsonImport(file),
@@ -107,30 +104,38 @@ void main() {
   });
 }
 
-class _RecordingFilePicker extends FilePicker {
+class _RecordingFilePicker extends FilePickerPlatform {
   _RecordingFilePicker(this.result);
 
-  final String? result;
+  final Uri? result;
   String? dialogTitle;
   String? fileName;
-  FileType? type;
-  List<String>? allowedExtensions;
+  String? mimeType;
+  DarwinOptions darwinOptions = const DarwinOptions();
+  WindowsOptions windowsOptions = const WindowsOptions();
+  LinuxOptions linuxOptions = const LinuxOptions();
   Uint8List? bytes;
 
   @override
-  Future<String?> saveFile({
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
     String? dialogTitle,
-    String? fileName,
     String? initialDirectory,
-    FileType type = FileType.any,
     List<String>? allowedExtensions,
-    Uint8List? bytes,
-    bool lockParentWindow = false,
+    Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     this.dialogTitle = dialogTitle;
     this.fileName = fileName;
-    this.type = type;
-    this.allowedExtensions = allowedExtensions;
+    this.mimeType = mimeType;
+    this.darwinOptions = darwinOptions;
+    this.windowsOptions = windowsOptions;
+    this.linuxOptions = linuxOptions;
     this.bytes = bytes;
     return result;
   }

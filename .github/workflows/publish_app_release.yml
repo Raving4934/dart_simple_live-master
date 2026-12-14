@@ -50,14 +50,12 @@ jobs:
             exit 1
           fi
 
-      - name: Configure Android signing and optional Firebase files
+      - name: Configure Android signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          FIREBASE_JSON: ${{ secrets.FIREBASE_JSON }}
-          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
         run: |
           keystore_path="${RUNNER_TEMP}/slive-release-keystore.p12"
           printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
@@ -69,12 +67,6 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           keyAlias=${KEY_ALIAS}
           PROPERTIES
-          if [ -n "${FIREBASE_JSON}" ]; then
-            printf '%s' "${FIREBASE_JSON}" | base64 --decode > simple_live_app/android/app/google-services.json
-          fi
-          if [ -n "${FIREBASE_OPTIONS_DART}" ]; then
-            printf '%s' "${FIREBASE_OPTIONS_DART}" | base64 --decode > simple_live_app/lib/firebase_options.dart
-          fi
 
       - name: Setup Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -119,7 +111,7 @@ jobs:
       matrix:
         include:
           # Flutter stable SDK archives currently expose Linux x64 only.
-          # ARM64 uses the action's source checkout path while pubspec still pins 3.41.9.
+          # ARM64 uses the action's source checkout path while pubspec still pins 3.50.3.
           - runner: ubuntu-24.04
             arch: x86_64
             flutter_channel: stable
@@ -150,7 +142,7 @@ jobs:
               libopus-dev libopencore-amrnb-dev libopencore-amrwb-dev libpulse-dev librtmp-dev \
               libsdl2-dev libsixel-dev libssh-dev libsoxr-dev libspeex-dev libtool \
               libv4l-dev libva-dev libvdpau-dev libvorbis-dev libvo-amrwbenc-dev \
-              libunwind-dev libvpx-dev libwayland-dev libx11-dev libxext-dev libdrm-dev \
+              libunwind-dev libvpx-dev libwayland-dev libx11-dev libxi-dev libxext-dev libdrm-dev \
               libxkbcommon-dev libxrandr-dev libxss-dev libxv-dev libxvidcore-dev \
               linux-libc-dev nasm ninja-build pkg-config python3 python3-docutils wayland-protocols \
               x11proto-core-dev zlib1g-dev libfdk-aac-dev libtheora-dev libwebp-dev \

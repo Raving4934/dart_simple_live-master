@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 
 class SliveAmbientScope extends InheritedWidget {

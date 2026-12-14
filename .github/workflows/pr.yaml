@@ -89,7 +89,7 @@ jobs:
       matrix:
         include:
           # Flutter stable SDK archives currently expose Linux x64 only.
-          # ARM64 uses the action's source checkout path while pubspec still pins 3.41.9.
+          # ARM64 uses the action's source checkout path while pubspec still pins 3.50.3.
           - runner: ubuntu-24.04
             arch: x86_64
             flutter_channel: stable
@@ -122,7 +122,7 @@ jobs:
               libopus-dev libopencore-amrnb-dev libopencore-amrwb-dev libpulse-dev librtmp-dev \
               libsdl2-dev libsixel-dev libssh-dev libsoxr-dev libspeex-dev libtool \
               libv4l-dev libva-dev libvdpau-dev libvorbis-dev libvo-amrwbenc-dev \
-              libunwind-dev libvpx-dev libwayland-dev libx11-dev libxext-dev libdrm-dev \
+              libunwind-dev libvpx-dev libwayland-dev libx11-dev libxi-dev libxext-dev libdrm-dev \
               libxkbcommon-dev libxrandr-dev libxss-dev libxv-dev libxvidcore-dev \
               linux-libc-dev nasm ninja-build pkg-config python3 python3-docutils wayland-protocols \
               x11proto-core-dev zlib1g-dev libfdk-aac-dev libtheora-dev libwebp-dev \

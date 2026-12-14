@@ -4,7 +4,7 @@ import 'package:auto_orientation_v2/auto_orientation_v2.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:floating/floating.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -334,10 +334,11 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         WindowService.instance.setFullScreenState(true);
         // Linux 原生标题栏由根窗口壳永久隐藏；只在其它桌面平台
         // 沿用原有标题栏切换，避免退出全屏时出现双标题栏。
-        if (!Platform.isLinux && await windowManager.isMaximized()) {
-          await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+        final window = WindowService.instance.window;
+        if (!Platform.isLinux && window.isMaximized) {
+          window.titleBarStyle = TitleBarStyle.hidden;
         }
-        await windowManager.setFullScreen(true);
+        window.isFullScreen = true;
       }
       if (transitionId == _fullScreenTransitionId) {
         fullScreenState.value = true;
@@ -360,10 +361,11 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         playerSystemLeaseCoordinator.clearOrientationChanged(_systemLeaseId);
       } else {
         WindowService.instance.setFullScreenState(false);
-        final isMaximized = await windowManager.isMaximized();
-        await windowManager.setFullScreen(false);
+        final window = WindowService.instance.window;
+        final isMaximized = window.isMaximized;
+        window.isFullScreen = false;
         if (!Platform.isLinux && isMaximized) {
-          await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+          window.titleBarStyle = TitleBarStyle.normal;
         }
       }
       if (transitionId == _fullScreenTransitionId) {
@@ -417,10 +419,9 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
 
         // 必须先完成恢复点快照，再暴露小窗状态。进入和退出统一进入串行队列，
         // 避免快速关闭直播间时，迟到的异步窗口命令再次开启 PIP 或置顶。
-        final previousSize = await windowManager.getSize();
-        if (transitionId != _smallWindowTransitionId) return;
-        final previousPosition = await windowManager.getPosition();
-        if (transitionId != _smallWindowTransitionId) return;
+        final window = WindowService.instance.window;
+        final previousSize = window.size.toSize();
+        final previousPosition = window.position.toOffset();
 
         _lastWindowSize = previousSize;
         _lastWindowPosition = previousPosition;
@@ -429,21 +430,20 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         WindowService.instance.setPIP(true);
 
         if (!Platform.isLinux) {
-          await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
-          if (transitionId != _smallWindowTransitionId) return;
+          window.titleBarStyle = TitleBarStyle.hidden;
         }
 
         final width = player.state.width ?? 16;
         final height = player.state.height ?? 9;
         if (height > width) {
           final aspectRatio = width / height;
-          await windowManager.setSize(Size(400, 400 / aspectRatio));
+          window.setSize(Size(400, 400 / aspectRatio).toNative(), false);
         } else {
           final aspectRatio = height / width;
-          await windowManager.setSize(Size(280 / aspectRatio, 280));
+          window.setSize(Size(280 / aspectRatio, 280).toNative(), false);
         }
         if (transitionId != _smallWindowTransitionId) return;
-        await windowManager.setAlwaysOnTop(true);
+        window.isAlwaysOnTop = true;
       } finally {
         _smallWindowEntryPending = false;
       }
@@ -464,19 +464,19 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       fullScreenState.value = false;
       smallWindowState.value = false;
       WindowService.instance.setPIP(false);
+      final window = WindowService.instance.window;
       if (!Platform.isLinux) {
-        await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+        window.titleBarStyle = TitleBarStyle.normal;
       }
       if (previousSize != null) {
-        await windowManager.setSize(previousSize);
+        window.setSize(previousSize.toNative(), false);
       }
       if (previousPosition != null) {
-        await windowManager.setPosition(previousPosition);
+        window.position = previousPosition.toNative();
       }
       _lastWindowSize = null;
       _lastWindowPosition = null;
-      await windowManager.setAlwaysOnTop(false);
-      //windowManager.setAlignment(Alignment.center);
+      window.isAlwaysOnTop = false;
     });
   }
 
@@ -539,19 +539,20 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         SmartDialog.showToast("已保存截图至相册");
       } else {
         //选择保存文件夹
-        var path = await FilePicker.platform.saveFile(
-          allowedExtensions: ["jpg"],
-          type: FileType.image,
+        final savedUri = await FilePicker.saveFile(
           fileName: "${DateTime.now().millisecondsSinceEpoch}.jpg",
+          bytes: imageData,
+          mimeType: 'image/jpeg',
+          darwinOptions: const DarwinOptions(saveExtensions: ['jpg']),
+          windowsOptions: const WindowsOptions(saveExtensions: ['jpg']),
+          linuxOptions: const LinuxOptions(saveExtensions: ['jpg']),
         );
-        if (path == null) {
+        if (savedUri == null) {
           SmartDialog.showToast("取消保存");
           SmartDialog.dismiss(status: SmartStatus.loading);
           return;
         }
-        var file = File(path);
-        await file.writeAsBytes(imageData);
-        SmartDialog.showToast("已保存截图至${file.path}");
+        SmartDialog.showToast("已保存截图");
       }
     } catch (e) {
       Log.logPrint(e);

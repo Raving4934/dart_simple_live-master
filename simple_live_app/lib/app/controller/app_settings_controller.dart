@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -122,9 +122,6 @@ class AppSettingsController extends GetxController {
     if (logEnable.value) {
       Log.initWriter();
     }
-
-    firebaseEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kFirebaseEnable, true);
 
     customPlayerOutput.value = LocalStorageService.instance
         .getValue(LocalStorageService.kCustomPlayerOutput, false);
@@ -573,14 +570,6 @@ class AppSettingsController extends GetxController {
   void setLogEnable(bool e) {
     logEnable.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kLogEnable, e);
-  }
-
-  var firebaseEnable = true.obs;
-
-  void setFirebaseEnable(bool e) {
-    firebaseEnable.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kFirebaseEnable, e);
   }
 
   var customPlayerOutput = false.obs;

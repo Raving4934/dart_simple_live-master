@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -34,7 +34,7 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
               return ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                onReorder: controller.updateHomeSort,
+                onReorderItem: controller.updateHomeSort,
                 proxyDecorator: _dragProxyDecorator,
                 children: [
                   for (var index = 0; index < keys.length; index++)
@@ -65,7 +65,7 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
               return ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                onReorder: controller.updateSiteSort,
+                onReorderItem: controller.updateSiteSort,
                 proxyDecorator: _dragProxyDecorator,
                 children: [
                   for (var index = 0; index < keys.length; index++)

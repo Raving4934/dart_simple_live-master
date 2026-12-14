@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/slive_scroll_behavior.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';

@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart';
@@ -30,33 +29,26 @@ import 'package:simple_live_core/simple_live_core.dart';
 import 'package:synchronized/synchronized.dart';
 
 Future<bool> saveFollowJsonExport({
-  required FilePicker filePicker,
+  required FilePickerPlatform filePicker,
   required String jsonText,
   required DateTime now,
 }) async {
   final fileName = 'SimpleLive_${now.millisecondsSinceEpoch ~/ 1000}.json';
   final bytes = Uint8List.fromList(utf8.encode(jsonText));
-  final savedPath = await filePicker.saveFile(
+  final savedUri = await filePicker.saveFile(
     dialogTitle: '导出关注列表',
     fileName: fileName,
-    type: FileType.custom,
-    allowedExtensions: const ['json'],
     bytes: bytes,
+    mimeType: 'application/json',
+    darwinOptions: const DarwinOptions(saveExtensions: ['json']),
+    windowsOptions: const WindowsOptions(saveExtensions: ['json']),
+    linuxOptions: const LinuxOptions(saveExtensions: ['json']),
   );
-  return savedPath != null;
+  return savedUri != null;
 }
 
 Future<String> readFollowJsonImport(PlatformFile file) async {
-  final bytes = file.bytes;
-  if (bytes != null) {
-    return utf8.decode(bytes);
-  }
-
-  final path = file.path;
-  if (path == null || path.isEmpty) {
-    throw const FileSystemException('无法读取所选文件');
-  }
-  return File(path).readAsString();
+  return utf8.decode(await file.readAsBytes());
 }
 
 class FollowService extends GetxService with WidgetsBindingObserver {
@@ -627,7 +619,7 @@ class FollowService extends GetxService with WidgetsBindingObserver {
 
     try {
       final saved = await saveFollowJsonExport(
-        filePicker: FilePicker.platform,
+        filePicker: FilePickerPlatform.instance,
         jsonText: generateJson(),
         now: DateTime.now(),
       );
@@ -643,15 +635,14 @@ class FollowService extends GetxService with WidgetsBindingObserver {
 
   Future<void> inputFile() async {
     try {
-      final file = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
-        withData: Platform.isAndroid || Platform.isIOS,
       );
       if (file == null) {
         return;
       }
-      await inputJson(await readFollowJsonImport(file.files.single));
+      await inputJson(await readFollowJsonImport(file));
       SmartDialog.showToast("导入成功");
     } catch (e) {
       Log.logPrint(e);

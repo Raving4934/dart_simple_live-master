@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_cupertino.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/services/window_service.dart';
@@ -30,6 +30,7 @@ class SliveLinuxWindowFrame extends StatelessWidget {
       final canResize = showTitleBar && !windowService.isMaximized.value;
 
       return DragToResizeArea(
+        window: windowService.window,
         resizeEdgeSize: 6,
         enableResizeEdges: canResize ? null : const <ResizeEdge>[],
         child: ColoredBox(
@@ -42,6 +43,7 @@ class SliveLinuxWindowFrame extends StatelessWidget {
                 child: SizedBox(
                   height: titleBarHeight,
                   child: _SliveLinuxTitleBar(
+                    window: windowService.window,
                     isFocused: windowService.isFocused.value,
                     isMaximized: windowService.isMaximized.value,
                     onToggleMaximize: windowService.toggleMaximize,
@@ -59,6 +61,7 @@ class SliveLinuxWindowFrame extends StatelessWidget {
 
 class _SliveLinuxTitleBar extends StatelessWidget {
   const _SliveLinuxTitleBar({
+    required this.window,
     required this.isFocused,
     required this.isMaximized,
     required this.onToggleMaximize,
@@ -66,6 +69,7 @@ class _SliveLinuxTitleBar extends StatelessWidget {
 
   static const double _controlsWidth = 44 * 3;
 
+  final Window window;
   final bool isFocused;
   final bool isMaximized;
   final Future<void> Function() onToggleMaximize;
@@ -106,6 +110,7 @@ class _SliveLinuxTitleBar extends StatelessWidget {
             // 控件等宽的平衡区，使标题始终位于窗口几何中心。
             Expanded(
               child: DragToMoveArea(
+                window: window,
                 child: Row(
                   children: [
                     const SizedBox(width: _controlsWidth),
@@ -138,7 +143,7 @@ class _SliveLinuxTitleBar extends StatelessWidget {
                     label: '最小化',
                     icon: Icons.horizontal_rule_rounded,
                     iconColor: iconColor,
-                    onPressed: windowManager.minimize,
+                    onPressed: WindowService.instance.minimize,
                   ),
                   _WindowControlButton(
                     label: isMaximized ? '还原' : '最大化',
@@ -154,7 +159,7 @@ class _SliveLinuxTitleBar extends StatelessWidget {
                     iconColor: iconColor,
                     hoverColor: colors.danger.withValues(alpha: 0.12),
                     pressedColor: colors.danger.withValues(alpha: 0.18),
-                    onPressed: windowManager.close,
+                    onPressed: WindowService.instance.close,
                   ),
                 ],
               ),

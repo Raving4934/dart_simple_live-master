@@ -79,8 +79,12 @@ Windows建议下载UWP版[聚合直播](https://www.microsoft.com/store/apps/9N1
 
 ## 环境
 
-- Flutter **3.41.9**（与 `simple_live_app/pubspec.yaml` 及 GitHub Actions 保持一致）
-- Android 构建使用 Java **17**
+- Flutter **3.50.3**（与 `simple_live_app/pubspec.yaml` 及 GitHub Actions 保持一致）
+- Dart **3.14** 或更新的 3.x 版本（使用上述 Flutter SDK 自带版本）
+- Android 构建使用 Java **17**、AGP **9.5.3**、Gradle **9.9.4**，Kotlin 由 AGP 提供
+- Rust 桥接运行库和代码生成器均固定为 **2.13.0**
+- Apple 平台最低部署目标为 iOS **15.0**、macOS **13.0**；Windows 项目要求 CMake **3.15** 或更新版本
+- Linux 构建和原生插件测试需要 `clang`、`g++`、`pkg-config`、`libgtk-3-dev`、`libx11-dev`、`libxi-dev`
 
 ```bash
 cd simple_live_app
@@ -90,6 +94,8 @@ flutter test --no-pub --concurrency=1
 ```
 
 正式发布由 `v*` 标签触发 `.github/workflows/publish_app_release.yml`，先通过质量门禁，再构建并上传安装包。Android 正式包需要配置发布签名；不要将签名文件或凭据提交到仓库。
+
+本次依赖迁移、保留约束与验证范围见 [依赖升级记录](docs/dependency-upgrade-2026-12-14.md)。
 
 ## 参考及引用
 

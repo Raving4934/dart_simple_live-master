@@ -1,47 +1,27 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:simple_live_app/widgets/desktop/slive_linux_window_frame.dart';
 
+import 'support/fake_window.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('window_manager');
-  final calls = <String>[];
-  var maximized = false;
+  late FakeWindow window;
 
   setUp(() {
-    calls.clear();
-    maximized = false;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
-      switch (call.method) {
-        case 'isMaximized':
-          return maximized;
-        case 'maximize':
-          maximized = true;
-          return null;
-        case 'unmaximize':
-          maximized = false;
-          return null;
-        default:
-          return null;
-      }
-    });
+    window = FakeWindow();
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null);
     Get.reset();
   });
 
   testWidgets('Linux window frame keeps content mounted while title bar hides',
       (tester) async {
-    final service = Get.put(WindowService());
+    final service = Get.put(WindowService(window: window));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -75,7 +55,7 @@ void main() {
 
   testWidgets('Linux title bar controls receive clicks above drag regions',
       (tester) async {
-    Get.put(WindowService());
+    Get.put(WindowService(window: window));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -86,23 +66,23 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.horizontal_rule_rounded));
     await tester.pump();
-    expect(calls, contains('minimize'));
+    expect(window.calls, contains('minimize'));
 
-    calls.clear();
+    window.calls.clear();
     await tester.tap(find.byIcon(Icons.crop_square_rounded));
     await tester.pump();
-    expect(calls, containsAllInOrder(['isMaximized', 'maximize']));
+    expect(window.calls, containsAllInOrder(['isMaximized', 'maximize']));
     expect(find.byIcon(Icons.filter_none_rounded), findsOneWidget);
 
-    calls.clear();
+    window.calls.clear();
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pump();
-    expect(calls, contains('close'));
+    expect(window.calls, contains('close'));
   });
 
   testWidgets('Linux title bar hover does not depend on a Navigator overlay',
       (tester) async {
-    Get.put(WindowService());
+    Get.put(WindowService(window: window));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -121,7 +101,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byIcon(Icons.horizontal_rule_rounded));
     await tester.pump();
-    expect(calls, contains('minimize'));
+    expect(window.calls, contains('minimize'));
 
     await mouse.removePointer();
   });

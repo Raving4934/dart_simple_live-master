@@ -1,12 +1,58 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:simple_live_app/modules/settings/other/other_settings_controller.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
+import 'support/test_platform_file.dart';
+
 void main() {
+  group('配置文件读取', () {
+    test('可读取文件选择器提供的无磁盘路径文件', () async {
+      const content = '{"name":"配置"}';
+      final file = TestPlatformFile(
+        uri: Uri.parse('content://documents/config.json'),
+        xFile: XFile.fromData(
+          Uint8List.fromList(utf8.encode(content)),
+          name: 'config.json',
+        ),
+      );
+
+      expect(file.path, isNull);
+      expect(await readConfigJsonImport(file), content);
+    });
+
+    test('读取前拒绝已知超过大小限制的配置文件', () async {
+      final file = TestPlatformFile(
+        uri: Uri.parse('content://documents/config.json'),
+        xFile: XFile.fromData(Uint8List(0), name: 'config.json'),
+        reportedLength: ConfigTransferCodec.maxDocumentBytes + 1,
+      );
+
+      await expectLater(readConfigJsonImport(file), throwsFormatException);
+    });
+
+    test('大小未知或误报时仍按实际读取字节数限制', () async {
+      for (final reportedLength in <int?>[null, 1]) {
+        final file = TestPlatformFile(
+          uri: Uri.parse('content://documents/config.json'),
+          xFile: XFile.fromData(
+            Uint8List(ConfigTransferCodec.maxDocumentBytes + 1),
+            name: 'config.json',
+          ),
+          reportedLength: reportedLength,
+        );
+
+        await expectLater(readConfigJsonImport(file), throwsFormatException);
+      }
+    });
+  });
+
   group('配置传输安全', () {
     late Directory tempDirectory;
     late LocalStorageService storage;
@@ -43,6 +89,7 @@ void main() {
           LocalStorageService.kWebDAVPassword: 'password-secret',
           LocalStorageService.kHiveDbVer: 10816,
           LocalStorageService.kFollowSnapshot: {'private': true},
+          'FirebaseEnable': true,
           'UnknownInternalKey': 'internal',
         },
         shield: {'旧键': '关键词'},
@@ -55,7 +102,7 @@ void main() {
       expect(document.toString(), isNot(contains('password-secret')));
     });
 
-    test('导入过滤旧版文件中的凭据和内部迁移版本', () {
+    test('导入过滤旧版文件中的凭据、内部迁移版本和已移除的崩溃分析开关', () {
       final payload = ConfigTransferCodec.decode({
         'type': 'simple_live',
         'platform': 'android',
@@ -66,6 +113,7 @@ void main() {
           LocalStorageService.kBilibiliCookie: 'remote-cookie',
           LocalStorageService.kWebDAVPassword: 'remote-password',
           LocalStorageService.kHiveDbVer: 1,
+          'FirebaseEnable': true,
         },
         'shield': <String, String>{},
       });

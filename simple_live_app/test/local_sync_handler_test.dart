@@ -12,6 +12,8 @@ import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 
+import 'support/smart_dialog_host.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -54,7 +56,7 @@ void main() {
     await tempDirectory.delete(recursive: true);
   });
 
-  test('本地写入与 HTTP 同步写入共享数据库串行锁', () async {
+  testHandler('本地写入与 HTTP 同步写入共享数据库串行锁', () async {
     final entered = Completer<void>();
     final release = Completer<void>();
     var queuedSyncCompleted = false;
@@ -65,14 +67,15 @@ void main() {
     });
     await entered.future;
 
-    final queuedSync = _post(
-      handler,
-      '/sync/follow?overlay=0',
-      [_follow('queued').toJson()],
-    ).then((response) {
-      queuedSyncCompleted = true;
-      return response;
-    });
+    final queuedSync =
+        _post(
+          handler,
+          '/sync/follow?overlay=0',
+          [_follow('queued').toJson()],
+        ).then((response) {
+          queuedSyncCompleted = true;
+          return response;
+        });
     await Future<void>.delayed(Duration.zero);
     expect(queuedSyncCompleted, isFalse);
 
@@ -83,9 +86,9 @@ void main() {
     expect(response.statusCode, HttpStatus.ok);
     expect(queuedSyncCompleted, isTrue);
     expect(database.followBox.containsKey('queued'), isTrue);
-  });
+  }, successMessage: '已同步关注用户列表');
 
-  test('关注与标签 bundle 覆盖写入保持同一批次结果', () async {
+  testHandler('关注与标签 bundle 覆盖写入保持同一批次结果', () async {
     await database.followBox.put('old', _follow('old'));
     await database.tagBox.put(
       'old-tag',
@@ -116,9 +119,9 @@ void main() {
     expect(database.followBox.keys, ['huya_1']);
     expect(database.followBox.get('huya_1')?.deleted, isTrue);
     expect(database.tagBox.keys, ['new-tag']);
-  });
+  }, successMessage: '已同步关注用户列表和标签');
 
-  test('非覆盖关注同步会传播墓碑但保留无关记录', () async {
+  testHandler('非覆盖关注同步会传播墓碑但保留无关记录', () async {
     final followed = _follow(
       'huya_1',
       addTime: DateTime.utc(2026, 8, 30, 10),
@@ -142,9 +145,9 @@ void main() {
     expect(response.statusCode, HttpStatus.ok);
     expect(database.followBox.get('huya_1')?.deleted, isTrue);
     expect(database.followBox.containsKey('keep'), isTrue);
-  });
+  }, successMessage: '已同步关注用户列表');
 
-  test('旧墓碑不会因后续非覆盖同步被自动清理', () async {
+  testHandler('旧墓碑不会因后续非覆盖同步被自动清理', () async {
     final oldTombstone = _follow(
       'old-deleted',
       deleted: true,
@@ -161,9 +164,9 @@ void main() {
     expect(response.statusCode, HttpStatus.ok);
     expect(database.followBox.get(oldTombstone.id)?.deleted, isTrue);
     expect(database.followBox.containsKey('new-follow'), isTrue);
-  });
+  }, successMessage: '已同步关注用户列表');
 
-  test('bundle 字段类型无效时返回 400 且不改动数据库', () async {
+  testHandler('bundle 字段类型无效时返回 400 且不改动数据库', () async {
     await database.followBox.put('keep', _follow('keep'));
 
     final response = await _post(
@@ -179,7 +182,7 @@ void main() {
     expect(database.followBox.keys, ['keep']);
   });
 
-  test('生产 handler 缺少连接来源上下文时默认拒绝访问', () async {
+  testHandler('生产 handler 缺少连接来源上下文时默认拒绝访问', () async {
     final strictHandler = service.buildHandler(activateWrites: true);
 
     final response = await _post(
@@ -191,7 +194,7 @@ void main() {
     expect(response.statusCode, HttpStatus.forbidden);
   });
 
-  test('服务停止后拒绝已经构建 handler 的新写入', () async {
+  testHandler('服务停止后拒绝已经构建 handler 的新写入', () async {
     await service.stop();
     service.pairingCode.value = '12345678';
 
@@ -205,7 +208,7 @@ void main() {
     expect(database.followBox.containsKey('late-write'), isFalse);
   });
 
-  test('错误配对码在达到阈值后返回 429', () async {
+  testHandler('错误配对码在达到阈值后返回 429', () async {
     service.pairingCode.value = '12345678';
 
     shelf.Response? response;
@@ -220,6 +223,27 @@ void main() {
 
     expect(response?.statusCode, HttpStatus.tooManyRequests);
     expect(response?.headers[HttpHeaders.retryAfterHeader], isNotNull);
+  });
+}
+
+void testHandler(
+  String description,
+  Future<void> Function() body, {
+  String? successMessage,
+}) {
+  testWidgets(description, (tester) async {
+    await pumpSmartDialogHost(tester);
+    try {
+      // Hive uses real disk I/O; notifications still render in the real overlay.
+      await tester.runAsync(body);
+      await tester.pump();
+      if (successMessage != null) {
+        expect(find.text(successMessage), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    } finally {
+      await dismissSmartDialogToasts(tester);
+    }
   });
 }
 

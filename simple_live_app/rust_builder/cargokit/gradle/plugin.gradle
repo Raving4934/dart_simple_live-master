@@ -1,19 +1,27 @@
-/// This is copied from Cargokit (which is the official way to use it currently)
-/// Details: https://fzyzcjy.github.io/flutter_rust_bridge/manual/integrate/builtin
-
 import java.nio.file.Paths
+import javax.inject.Inject
 import org.apache.tools.ant.taskdefs.condition.Os
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 CargoKitPlugin.file = buildscript.sourceFile
 
 apply plugin: CargoKitPlugin
 
 class CargoKitExtension {
-    String manifestDir; // Relative path to folder containing Cargo.toml
-    String libname; // Library name within Cargo.toml. Must be a cdylib
+    String manifestDir
+    String libname
 }
 
+@DisableCachingByDefault(because = "Cargo manages Rust dependencies and incremental compilation.")
 abstract class CargoKitBuildTask extends DefaultTask {
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Inject
+    abstract FileSystemOperations getFileSystemOperations()
 
     @Input
     String buildMode
@@ -21,8 +29,8 @@ abstract class CargoKitBuildTask extends DefaultTask {
     @Input
     String buildDir
 
-    @Input
-    String outputDir
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
 
     @Input
     String ndkVersion
@@ -31,148 +39,119 @@ abstract class CargoKitBuildTask extends DefaultTask {
     String sdkDirectory
 
     @Input
-    int compileSdkVersion;
+    int compileSdkVersion
 
     @Input
-    int minSdkVersion;
+    int minSdkVersion
 
     @Input
-    String pluginFile
+    String buildToolScript
+
+    @Input
+    String manifestDir
+
+    @Input
+    String rootProjectDir
+
+    @Input
+    String javaHome
 
     @Input
     List<String> targetPlatforms
 
+    CargoKitBuildTask() {
+        // Cargo also tracks sources in path dependencies outside this project.
+        // Let Cargo decide which crates need rebuilding on every invocation.
+        outputs.upToDateWhen { false }
+    }
+
     @TaskAction
-    def build() {
-        if (project.cargokit.manifestDir == null) {
-            throw new GradleException("Property 'manifestDir' must be set on cargokit extension");
+    void build() {
+        // A previous invocation may have requested a different set of ABIs.
+        // Keep only the libraries produced for this invocation.
+        fileSystemOperations.delete {
+            delete outputDir
         }
-
-        if (project.cargokit.libname == null) {
-            throw new GradleException("Property 'libname' must be set on cargokit extension");
-        }
-
-        def executableName = Os.isFamily(Os.FAMILY_WINDOWS) ? "run_build_tool.cmd" : "run_build_tool.sh"
-        def path = Paths.get(new File(pluginFile).parent, "..", executableName);
-
-        def manifestDir = Paths.get(project.buildscript.sourceFile.parent, project.cargokit.manifestDir)
-
-        def rootProjectDir = project.rootProject.projectDir
 
         if (!Os.isFamily(Os.FAMILY_WINDOWS)) {
-            project.exec {
-                commandLine 'chmod', '+x', path
+            execOperations.exec {
+                commandLine "chmod", "+x", buildToolScript
             }
         }
 
-        project.exec {
-            executable path
+        def nativeOutputDir = outputDir.get().asFile.absolutePath
+        execOperations.exec {
+            executable buildToolScript
             args "build-gradle"
             environment "CARGOKIT_ROOT_PROJECT_DIR", rootProjectDir
             environment "CARGOKIT_TOOL_TEMP_DIR", "${buildDir}/build_tool"
             environment "CARGOKIT_MANIFEST_DIR", manifestDir
             environment "CARGOKIT_CONFIGURATION", buildMode
             environment "CARGOKIT_TARGET_TEMP_DIR", buildDir
-            environment "CARGOKIT_OUTPUT_DIR", outputDir
+            environment "CARGOKIT_OUTPUT_DIR", nativeOutputDir
             environment "CARGOKIT_NDK_VERSION", ndkVersion
             environment "CARGOKIT_SDK_DIR", sdkDirectory
             environment "CARGOKIT_COMPILE_SDK_VERSION", compileSdkVersion
             environment "CARGOKIT_MIN_SDK_VERSION", minSdkVersion
             environment "CARGOKIT_TARGET_PLATFORMS", targetPlatforms.join(",")
-            environment "CARGOKIT_JAVA_HOME", System.properties['java.home']
+            environment "CARGOKIT_JAVA_HOME", javaHome
         }
     }
 }
 
 class CargoKitPlugin implements Plugin<Project> {
-
-    static String file;
-
-    private Plugin findFlutterPlugin(Project rootProject) {
-        _findFlutterPlugin(rootProject.childProjects)
-    }
-
-   private Plugin _findFlutterPlugin(Map projects) {
-        for (project in projects) {
-            for (plugin in project.value.getPlugins()) {
-                if (plugin.class.name == "com.flutter.gradle.FlutterPlugin") {
-                    return plugin;
-                }
-            }
-            def plugin = _findFlutterPlugin(project.value.childProjects);
-            if (plugin != null) {
-                return plugin;
-            }
-        }
-        return null;
-    }
+    static String file
 
     @Override
     void apply(Project project) {
-        def plugin = findFlutterPlugin(project.rootProject);
+        def extension = project.extensions.create("cargokit", CargoKitExtension)
 
-        project.extensions.create("cargokit", CargoKitExtension)
+        project.plugins.withId("com.android.library") {
+            def android = project.extensions.getByName("android")
+            def androidComponents = project.extensions.getByName("androidComponents")
 
-        if (plugin == null) {
-            print("Flutter plugin not found, CargoKit plugin will not be applied.")
-            return;
-        }
-
-        def cargoBuildDir = "${project.buildDir}/build"
-
-        // Determine if the project is an application or library
-        def isApplication = plugin.project.plugins.hasPlugin('com.android.application')
-        def variants = isApplication ? plugin.project.android.applicationVariants : plugin.project.android.libraryVariants
-
-        variants.all { variant ->
-
-            final buildType = variant.buildType.name
-
-            def cargoOutputDir = "${project.buildDir}/jniLibs/${buildType}";
-            def jniLibs = project.android.sourceSets.maybeCreate(buildType).jniLibs;
-            jniLibs.srcDir(new File(cargoOutputDir))
-
-            def platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project).collect()
-
-            // Same thing addFlutterDependencies does in flutter.gradle
-            if (buildType == "debug") {
-                platforms.add("android-x86")
-                platforms.add("android-x64")
-            }
-
-            // The task name depends on plugin properties, which are not available
-            // at this point
-            project.getGradle().afterProject {
-                def taskName = "cargokitCargoBuild${project.cargokit.libname.capitalize()}${buildType.capitalize()}";
-
-                if (project.tasks.findByName(taskName)) {
-                    return
+            androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+                if (!extension.manifestDir?.trim() || !extension.libname?.trim()) {
+                    throw new GradleException("Set manifestDir and libname on the cargokit extension.")
                 }
 
-                if (plugin.project.android.ndkVersion == null) {
-                    throw new GradleException("Please set 'android.ndkVersion' in 'app/build.gradle'.")
+                // These are Flutter's supported Android targets as of Flutter 3.50.
+                // Respect the targets passed by flutter build and flutter run.
+                def platforms = project.providers.gradleProperty("target-platform")
+                    .orElse("android-arm,android-arm64,android-x64")
+                    .get().split(",").collect { it.trim() }.unique()
+                def supportedPlatforms = ["android-arm", "android-arm64", "android-x64"]
+                if (platforms.any { !supportedPlatforms.contains(it) }) {
+                    throw new GradleException("Unsupported Flutter Android targets: ${platforms}")
                 }
 
-                def task = project.tasks.create(taskName, CargoKitBuildTask.class) {
-                    buildMode = variant.buildType.name
-                    buildDir = cargoBuildDir
-                    outputDir = cargoOutputDir
-                    ndkVersion = plugin.project.android.ndkVersion
-                    sdkDirectory = plugin.project.android.sdkDirectory
-                    minSdkVersion = plugin.project.android.defaultConfig.minSdkVersion.apiLevel as int
-                    compileSdkVersion = plugin.project.android.compileSdkVersion.substring(8) as int
+                def scriptName = Os.isFamily(Os.FAMILY_WINDOWS) ? "run_build_tool.cmd" : "run_build_tool.sh"
+                def scriptPath = Paths.get(new File(file).parent, "..", scriptName).normalize().toString()
+                def manifestPath = project.file(extension.manifestDir).canonicalPath
+                def cargoBuildDir = project.layout.buildDirectory.dir("cargokit/${variant.name}")
+                def cargoOutputDir = project.layout.buildDirectory.dir("jniLibs/${variant.name}")
+                def taskName = "cargokitCargoBuild${extension.libname.capitalize()}${variant.name.capitalize()}"
+
+                def cargoTask = project.tasks.register(taskName, CargoKitBuildTask) {
+                    buildMode = variant.buildType
+                    buildDir = cargoBuildDir.get().asFile.absolutePath
+                    outputDir.set(cargoOutputDir)
+                    ndkVersion = android.ndkVersion
+                    sdkDirectory = androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath
+                    minSdkVersion = variant.minSdk.apiLevel
+                    compileSdkVersion = android.compileSdk
+                    buildToolScript = scriptPath
+                    manifestDir = manifestPath
+                    rootProjectDir = project.rootProject.projectDir.absolutePath
+                    javaHome = System.getProperty("java.home")
                     targetPlatforms = platforms
-                    pluginFile = CargoKitPlugin.file
                 }
-                def onTask = { newTask ->
-                    if (newTask.name == "merge${buildType.capitalize()}NativeLibs") {
-                        newTask.dependsOn task
-                        // Fix gradle 7.4.2 not picking up JNI library changes
-                        newTask.outputs.upToDateWhen { false }
-                    }
+
+                // AGP wires the producer into native-library packaging for this
+                // library variant, including profile and custom build types.
+                variant.sources.jniLibs.addGeneratedSourceDirectory(cargoTask) { task ->
+                    task.outputDir
                 }
-                project.tasks.each onTask
-                project.tasks.whenTaskAdded onTask
             }
         }
     }

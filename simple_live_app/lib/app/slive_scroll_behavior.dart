@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 
 /// Android 列表保持正常滚动减速和下拉刷新，但不拉伸整个页面内容。
 ///

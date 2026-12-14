@@ -15,7 +15,7 @@ class DelayedThrottle {
     isInvoking = true;
     Future.sync(longCostFunc).then<void>(
       (_) => _scheduleNext(),
-      onError: (_, __) => _scheduleNext(),
+      onError: (_, _) => _scheduleNext(),
     );
   }
 

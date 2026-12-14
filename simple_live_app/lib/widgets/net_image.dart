@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:extended_image/extended_image.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 
 class NetImage extends StatelessWidget {
   const NetImage(
@@ -129,7 +129,7 @@ class NetImage extends StatelessWidget {
       await precacheImage(
         provider,
         context,
-        onError: (_, __) {},
+        onError: (_, _) {},
       );
     } catch (_) {
       // 网络失败由真实卡片加载状态接管，预热不向用户显示错误。

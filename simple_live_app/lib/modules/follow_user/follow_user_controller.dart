@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -323,7 +323,7 @@ class _FollowTagDialogState extends State<_FollowTagDialog> {
               child: ListView.separated(
                 controller: _scrollController,
                 itemCount: widget.tags.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
                   final tag = widget.tags[index];
                   return RadioListTile<FollowUserTag>(

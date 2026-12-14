@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_chat_badge_style.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_noble_badge.dart';
@@ -17,7 +17,7 @@ LiveMessage _entryMessage({
     message: '测试用户 进入直播间',
     data: withNoble
         ? {
-            if (nobleName != null) 'nobleName': nobleName,
+            'nobleName': ?nobleName,
             'nobleLevel': nobleLevel,
           }
         : const {'kind': 'vipEnter'},

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
@@ -1418,7 +1418,7 @@ class _LiveRoomMessageAreaState extends State<_LiveRoomMessageArea>
               alignment: Alignment.topCenter,
               children: [
                 ...previousChildren,
-                if (currentChild != null) currentChild,
+                ?currentChild,
               ],
             );
           },

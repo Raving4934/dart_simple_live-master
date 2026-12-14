@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce_flutter/adapters.dart';
@@ -19,22 +17,20 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/performance/slive_performance_trace.dart';
 import 'package:simple_live_app/app/slive_scroll_behavior.dart';
+import 'package:simple_live_app/app/theme/plugin_material_theme.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/listen_fourth_button.dart';
-import 'package:simple_live_app/firebase_options.dart';
 import 'package:simple_live_app/hive_registrar.g.dart';
 import 'package:simple_live_app/modules/other/debug_log_page.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_contorller.dart';
-import 'package:simple_live_app/routes/app_analytics_observer.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/bilibili_account_service.dart';
 import 'package:simple_live_app/services/app_shutdown_service.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/platform_service.dart';
-import 'package:simple_live_app/services/firebase_service.dart' as app_firebase;
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
@@ -45,7 +41,6 @@ import 'package:simple_live_app/src/rust/frb_generated.dart';
 import 'package:simple_live_app/widgets/desktop/slive_linux_window_frame.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_core/simple_live_core.dart';
-import 'package:window_manager/window_manager.dart';
 
 void main() {
   appPerformanceTrace.instant('Slive.startup.dart_entry');
@@ -91,7 +86,6 @@ Future initWindow() async {
   if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     return;
   }
-  await windowManager.ensureInitialized();
   await WindowService.instance.init();
 }
 
@@ -141,16 +135,11 @@ Future initServices() async {
 }
 
 Future<void> startDeferredServices() async {
+  // 首帧后并行刷新账号资料，避免网络请求阻塞启动。
   final tasks = <Future<void>>[
     BiliBiliAccountService.instance.loadUserInfo(),
     PlatformService.instance.loadDouyinUserInfo(),
   ];
-
-  // Firebase 与账号资料刷新都不是首帧依赖，首屏稳定后再初始化，避免把
-  // 网络和平台通道等待叠加到冷启动关键路径。
-  if (Platform.isAndroid) {
-    tasks.add(_initializeFirebase());
-  }
 
   await Future.wait<void>(
     tasks.map(
@@ -163,17 +152,6 @@ Future<void> startDeferredServices() async {
       },
     ),
   );
-}
-
-Future<void> _initializeFirebase() async {
-  if (Firebase.apps.isEmpty) {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  }
-  if (!Get.isRegistered<app_firebase.FirebaseService>()) {
-    Get.put(app_firebase.FirebaseService());
-  }
 }
 
 class _SliveBootstrapApp extends StatefulWidget {
@@ -341,7 +319,9 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     final styleController = AppStyleSettingController.instance;
     return DynamicColorBuilder(
-      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+      builder: (light, dark) {
+        final lightDynamic = light == null ? null : toAppColorScheme(light);
+        final darkDynamic = dark == null ? null : toAppColorScheme(dark);
         return Obx(() {
           final isDynamicColor = styleController.isDynamic.value;
           final styleColor = Color(styleController.styleColor.value);
@@ -393,11 +373,7 @@ class _MyAppState extends State<MyApp> {
             popGesture: Platform.isIOS || Platform.isMacOS,
             //国际化
             locale: const Locale("zh", "CN"),
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: appMaterialLocalizationsDelegates,
             supportedLocales: const [Locale("zh", "CN")],
             logWriterCallback: (text, {bool? isError}) {
               Log.addDebugLog(
@@ -405,12 +381,10 @@ class _MyAppState extends State<MyApp> {
               Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
             },
             //debugShowCheckedModeBanner: false,
-            navigatorObservers: [
-              FlutterSmartDialog.observer,
-              if (Platform.isAndroid) AppAnalyticsObserver.observer
-            ],
+            navigatorObservers: [FlutterSmartDialog.observer],
             builder: FlutterSmartDialog.init(
               loadingBuilder: ((msg) => const AppLoaddingWidget()),
+              styleBuilder: AppSmartDialogTheme.material,
               // 尊重系统字体设置，同时限制极端缩放，避免移动端控件跳位。
               builder: (context, child) {
                 final mediaQuery = MediaQuery.of(context);
@@ -423,7 +397,9 @@ class _MyAppState extends State<MyApp> {
                   child: Stack(
                     children: [
                       //侧键返回
-                      _AppInteractionShell(child: child!),
+                      _AppInteractionShell(
+                        child: AppSmartDialogTheme(child: child!),
+                      ),
 
                       //查看DEBUG日志按钮
                       //只在Debug、Profile模式显示
@@ -484,8 +460,9 @@ class _AppInteractionShellState extends State<_AppInteractionShell> {
 
   Future<void> _handleBackAction() async {
     if (!Platform.isAndroid && !Platform.isIOS) {
-      if (await windowManager.isFullScreen()) {
-        await windowManager.setFullScreen(false);
+      final window = WindowService.instance.window;
+      if (window.isFullScreen) {
+        window.isFullScreen = false;
         EventBus.instance.emit(EventBus.kEscapePressed, 0);
         return;
       }

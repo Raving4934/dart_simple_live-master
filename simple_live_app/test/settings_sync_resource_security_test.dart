@@ -75,6 +75,7 @@ void main() {
       Platform.operatingSystem: {
         LocalStorageService.kThemeMode: 2,
         LocalStorageService.kBilibiliCookie: 'remote-cookie',
+        'FirebaseEnable': true,
       },
     });
 

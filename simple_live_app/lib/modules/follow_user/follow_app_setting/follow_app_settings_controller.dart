@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart' hide Condition;
@@ -81,7 +81,6 @@ class FollowAppSettingsController extends BaseController {
   }
 
   void updateTagOrder(int oldIndex, int newIndex) {
-    if (newIndex > oldIndex) newIndex -= 1; // 处理索引调整
     final item = userTagList.removeAt(oldIndex);
     String newTagKey = FractionalIndexing.generateKeyBetween(
         newIndex > 0 ? userTagList[newIndex - 1].id : null,
@@ -148,7 +147,7 @@ class FollowAppSettingsController extends BaseController {
                       ),
                     );
                   },
-                  onReorder: (int oldIndex, int newIndex) {
+                  onReorderItem: (int oldIndex, int newIndex) {
                     updateTagOrder(oldIndex, newIndex);
                   },
                 ),

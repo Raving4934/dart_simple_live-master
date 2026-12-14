@@ -3,7 +3,7 @@ export 'slive_color_tokens.dart';
 export 'slive_layout_tokens.dart';
 export 'slive_material_tokens.dart';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 
 import 'slive_background_style.dart';
 import 'slive_color_tokens.dart';

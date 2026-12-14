@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -169,30 +169,13 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
             description: '仅在排查问题时开启，避免持续写入带来的额外功耗',
           ),
           SettingsCard(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Obx(
-                  () => SettingsSwitch(
-                    value: AppSettingsController.instance.logEnable.value,
-                    title: '开启日志记录',
-                    subtitle: '记录调试日志，可将日志文件提供给开发者排查问题',
-                    onChanged: controller.setLogEnable,
-                  ),
-                ),
-                if (Platform.isAndroid) ...[
-                  const _SettingsDivider(),
-                  Obx(
-                    () => SettingsSwitch(
-                      value:
-                          AppSettingsController.instance.firebaseEnable.value,
-                      title: '开启崩溃分析',
-                      subtitle: '应用崩溃时自动上传脱敏日志以协助排查问题',
-                      onChanged: controller.setFirebaseEnable,
-                    ),
-                  ),
-                ],
-              ],
+            child: Obx(
+              () => SettingsSwitch(
+                value: AppSettingsController.instance.logEnable.value,
+                title: '开启日志记录',
+                subtitle: '日志保存在本机，可手动分享给开发者排查问题',
+                onChanged: controller.setLogEnable,
+              ),
             ),
           ),
           _SectionHeaderAction(
@@ -211,7 +194,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                 return ListView.separated(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   itemCount: logs.length,
-                  separatorBuilder: (_, __) => const _SettingsDivider(),
+                  separatorBuilder: (_, _) => const _SettingsDivider(),
                   itemBuilder: (context, index) {
                     final item = logs[index];
                     return ListTile(

@@ -16,6 +16,14 @@ analyzer:
     - "**/frb_generated.web.dart"
     # cargokit is a vendored build tool with its own package and analyzer rules.
     - "rust_builder/cargokit/**"
+    # Vendored upstream plugin, analyzed and compiled as a package dependency.
+    - "packages/flutter_inappwebview_android/**"
+    - "packages/floating/**"
+    - android/**
+    - ios/**
+    - windows/**
+    - macos/**
+    - linux/**
 include: package:flutter_lints/flutter.yaml
 
 formatter:

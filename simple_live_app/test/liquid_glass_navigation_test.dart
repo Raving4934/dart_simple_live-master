@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/widgets/navigation/liquid_glass_bottom_bar.dart';
 

@@ -4,12 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    // START: FlutterFire Configuration
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
-    // END: FlutterFire Configuration
-    id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -35,7 +30,8 @@ val hasReleaseSigningConfig =
 
 android {
     namespace = "com.slotsun.slive"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android 14.x requires Android API 37.
+    compileSdk = 37
     ndkVersion = "28.2.13676358"
 
     compileOptions {
@@ -43,9 +39,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
+    packaging {
+        jniLibs {
+            // Keep native libraries extracted for the existing player loaders.
+            // AGP 9 requires this setting here instead of in AndroidManifest.xml.
+            useLegacyPackaging = true
         }
     }
 
@@ -84,6 +82,12 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

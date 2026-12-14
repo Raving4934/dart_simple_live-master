@@ -1,12 +1,16 @@
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/services/app_shutdown_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:window_manager/window_manager.dart';
 
-class WindowService extends GetxService implements WindowListener {
+class WindowService extends GetxService {
+  WindowService({Window? window}) : _window = window {
+    if (window != null) _attachListener();
+  }
+
   static WindowService get instance => Get.find<WindowService>();
 
   final RxBool isPIP = false.obs;
@@ -14,39 +18,60 @@ class WindowService extends GetxService implements WindowListener {
   final RxBool isFullScreen = false.obs;
   final RxBool isFocused = true.obs;
 
-  WindowService() {
-    windowManager.addListener(this);
-  }
+  Window? _window;
+  ListenerId? _listenerId;
+  bool _allowClose = false;
+
+  Window get window => _window ?? (throw StateError('应用窗口尚未初始化'));
 
   @override
   void onClose() {
-    windowManager.removeListener(this);
+    final listenerId = _listenerId;
+    if (listenerId != null) _window?.removeListener(listenerId);
+    _listenerId = null;
     super.onClose();
   }
 
   Future<void> init() async {
-    final windowOptions = WindowOptions(
-      minimumSize: const Size(280, 280),
-      center: false,
-      title: 'Slive',
-      // Linux 使用应用内标题栏；原生装饰始终保持隐藏，避免全屏/小窗
-      // 往返时出现双标题栏和内容区域跳动。
-      titleBarStyle:
-          Platform.isLinux ? TitleBarStyle.hidden : TitleBarStyle.normal,
-      windowButtonVisibility: !Platform.isLinux,
-    );
+    _window ??= _findApplicationWindow();
+    if (_window == null) {
+      // The desktop runners show their host window after the first Flutter
+      // frame. Windows may have no current window until that point.
+      await WidgetsBinding.instance.endOfFrame;
+      _window = _findApplicationWindow();
+    }
+    final appWindow = window;
+    _attachListener();
 
-    await windowManager.waitUntilReadyToShow(windowOptions);
-    await windowManager.setPreventClose(true);
+    appWindow.minimumSize = const Size(280, 280).toNative();
+    appWindow.title = 'Slive';
+    // Linux 的系统标题栏保持隐藏，全屏与小窗由应用窗口壳控制。
+    appWindow.titleBarStyle =
+        Platform.isLinux ? TitleBarStyle.hidden : TitleBarStyle.normal;
+    appWindow.isWindowControlButtonsVisible = !Platform.isLinux;
+    if (appWindow.isFullScreen) appWindow.isFullScreen = false;
+    if (appWindow.isMaximized) appWindow.unmaximize();
+    if (appWindow.isMinimized) appWindow.restore();
     await resize();
-    await _syncWindowState();
-    await windowManager.show();
-    await windowManager.focus();
+    _syncWindowState();
+    appWindow.show();
+    appWindow.focus();
     isFocused.value = true;
   }
 
+  Window? _findApplicationWindow() {
+    final manager = WindowManager.instance;
+    final current = manager.getCurrent();
+    if (current != null) return current;
+    final windows = manager.getAll();
+    return windows.length == 1 ? windows.single : null;
+  }
+
+  void _attachListener() {
+    _listenerId ??= window.addListener(_handleWindowEvent);
+  }
+
   Future<void> resize() async {
-    // 初始分辨率默认 1920×1080
     final width = LocalStorageService.instance
         .getValue(LocalStorageService.kWindowWidth, 1280.0);
     final height = LocalStorageService.instance
@@ -55,16 +80,36 @@ class WindowService extends GetxService implements WindowListener {
         .getValue(LocalStorageService.kWindowX, 320.0);
     final y = LocalStorageService.instance
         .getValue(LocalStorageService.kWindowY, 180.0);
-    await windowManager.setBounds(Rect.fromLTWH(x, y, width, height));
+    window.bounds = Rect.fromLTWH(x, y, width, height).toNative();
   }
 
   Future<void> toggleMaximize() async {
-    if (await windowManager.isMaximized()) {
-      await windowManager.unmaximize();
+    if (window.isMaximized) {
+      window.unmaximize();
     } else {
-      await windowManager.maximize();
+      window.maximize();
     }
-    isMaximized.value = await windowManager.isMaximized();
+    isMaximized.value = window.isMaximized;
+  }
+
+  Future<void> minimize() async {
+    window.minimize();
+  }
+
+  Future<void> close() async {
+    window.close();
+  }
+
+  /// Called by AppShutdownService after pending storage and history are flushed.
+  Future<void> closeAfterFlush() async {
+    _allowClose = true;
+    var accepted = false;
+    try {
+      accepted = window.close();
+      if (!accepted) throw StateError('无法关闭应用窗口');
+    } finally {
+      if (!accepted) _allowClose = false;
+    }
   }
 
   void setPIP(bool value) {
@@ -75,85 +120,38 @@ class WindowService extends GetxService implements WindowListener {
     isFullScreen.value = value;
   }
 
-  Future<void> _syncWindowState() async {
-    isMaximized.value = await windowManager.isMaximized();
-    isFullScreen.value = await windowManager.isFullScreen();
+  void _syncWindowState() {
+    isMaximized.value = window.isMaximized;
+    isFullScreen.value = window.isFullScreen;
+    isFocused.value = window.isFocused;
   }
 
-  @override
-  void onWindowBlur() {
-    isFocused.value = false;
-  }
-
-  @override
-  void onWindowClose() {
-    AppShutdownService.instance.requestExit();
-  }
-
-  @override
-  void onWindowDocked() {}
-
-  @override
-  void onWindowEnterFullScreen() {
-    isFullScreen.value = true;
-  }
-
-  @override
-  void onWindowEvent(String eventName) {}
-
-  @override
-  void onWindowFocus() {
-    isFocused.value = true;
-  }
-
-  @override
-  void onWindowLeaveFullScreen() {
-    isFullScreen.value = false;
-  }
-
-  @override
-  void onWindowMaximize() {
-    isMaximized.value = true;
-  }
-
-  @override
-  void onWindowMinimize() {
-    isFocused.value = false;
-  }
-
-  @override
-  Future<void> onWindowMove() async {}
-
-  @override
-  Future<void> onWindowMoved() async {
-    if (!isPIP.value) {
-      final bounds = await windowManager.getBounds();
-      _saveBounds(bounds);
+  Future<void> _handleWindowEvent(WindowEvent event) async {
+    switch (event) {
+      case WindowCloseRequestedEvent(:final request):
+        if (!_allowClose) {
+          request.cancel();
+          await AppShutdownService.instance.requestExit();
+        }
+      case WindowBlurredEvent():
+        isFocused.value = false;
+      case WindowFocusedEvent():
+        isFocused.value = true;
+      case WindowEnteredFullScreenEvent():
+        isFullScreen.value = true;
+      case WindowExitedFullScreenEvent():
+        isFullScreen.value = false;
+      case WindowMaximizedEvent():
+        isMaximized.value = true;
+      case WindowMinimizedEvent():
+        isFocused.value = false;
+      case WindowRestoredEvent():
+        _syncWindowState();
+      case WindowMovedEvent() || WindowResizedEvent():
+        if (!isPIP.value) _saveBounds(window.bounds.toRect());
+      default:
+        break;
     }
-  }
-
-  @override
-  Future<void> onWindowResize() async {}
-
-  @override
-  Future<void> onWindowResized() async {
-    if (!isPIP.value) {
-      final bounds = await windowManager.getBounds();
-      _saveBounds(bounds);
-    }
-  }
-
-  @override
-  void onWindowRestore() {
-    isFocused.value = true;
-  }
-
-  @override
-  void onWindowUndocked() {}
-
-  @override
-  void onWindowUnmaximize() {
-    isMaximized.value = false;
   }
 
   void _saveBounds(Rect bounds) {

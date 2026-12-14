@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:simple_live_app/widgets/glass/slive_glass_surface.dart';
 
 class SettingsCard extends StatelessWidget {

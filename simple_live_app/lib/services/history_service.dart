@@ -40,14 +40,11 @@ class StopwatchHistorySessionClock implements HistorySessionClock {
 
 class HistoryService extends GetxService {
   HistoryService({
-    Duration saveInterval = const Duration(minutes: 2),
-    HistoryReader? historyReader,
-    HistoryWriter? historyWriter,
+    this._saveInterval = const Duration(minutes: 2),
+    this._historyReader,
+    this._historyWriter,
     HistorySessionClock? clock,
-  })  : _saveInterval = saveInterval,
-        _historyReader = historyReader,
-        _historyWriter = historyWriter,
-        _clock = clock ?? StopwatchHistorySessionClock();
+  }) : _clock = clock ?? StopwatchHistorySessionClock();
 
   static HistoryService get instance => Get.find<HistoryService>();
 

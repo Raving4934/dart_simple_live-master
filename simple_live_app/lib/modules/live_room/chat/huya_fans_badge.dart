@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:simple_live_app/modules/live_room/chat/huya_chat_badge_style.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 

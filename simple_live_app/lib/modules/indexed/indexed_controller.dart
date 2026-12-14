@@ -16,9 +16,7 @@ import 'package:simple_live_app/modules/home/home_page.dart';
 import 'package:simple_live_app/modules/mine/mine_page.dart';
 
 class IndexedController extends GetxController {
-  IndexedController(
-      {SlivePerformanceTrace performanceTrace = appPerformanceTrace})
-      : _performanceTrace = performanceTrace;
+  IndexedController({this._performanceTrace = appPerformanceTrace});
 
   final SlivePerformanceTrace _performanceTrace;
   final RxList<HomePageItem> items = RxList<HomePageItem>([]);

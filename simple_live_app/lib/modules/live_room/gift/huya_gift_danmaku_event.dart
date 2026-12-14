@@ -253,9 +253,9 @@ class HuyaGiftDanmakuEvent {
 
   List<String> get presentationImageUrls => _uniqueUrls(<String>[
         ...giftImageUrls,
-        if (giftImageUrl != null) giftImageUrl!,
+        ?giftImageUrl,
         ...giftEffectImageUrls,
-        if (giftEffectImageUrl != null) giftEffectImageUrl!,
+        ?giftEffectImageUrl,
       ]);
 
   bool get isHighlight {

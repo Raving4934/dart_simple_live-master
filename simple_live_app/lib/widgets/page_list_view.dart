@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_easyrefresh/easy_refresh.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
@@ -58,7 +58,7 @@ class PageListView extends StatelessWidget {
             onRefresh: pageController.refreshData,
             child: ListView.separated(
               padding: padding,
-              cacheExtent: cacheExtent,
+              scrollCacheExtent: ScrollCacheExtent.pixels(cacheExtent),
               itemCount: pageController.list.length,
               itemBuilder: itemBuilder,
               separatorBuilder:

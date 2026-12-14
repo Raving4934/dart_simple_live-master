@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 
 /// 惰性保活页面、且任一时刻只展示当前页的主导航切换容器。

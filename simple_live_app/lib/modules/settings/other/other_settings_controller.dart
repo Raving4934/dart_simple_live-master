@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -12,8 +12,24 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:path/path.dart' as p;
 import 'package:simple_live_app/app/utils.dart';
-import 'package:simple_live_app/services/firebase_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+
+Future<String> readConfigJsonImport(PlatformFile file) async {
+  final reportedLength = file.lengthSync();
+  if (reportedLength != null &&
+      reportedLength > ConfigTransferCodec.maxDocumentBytes) {
+    throw const FormatException('配置文件过大');
+  }
+
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in file.readAsByteStream()) {
+    if (bytes.length + chunk.length > ConfigTransferCodec.maxDocumentBytes) {
+      throw const FormatException('配置文件过大');
+    }
+    bytes.add(chunk);
+  }
+  return utf8.decode(bytes.takeBytes());
+}
 
 class OtherSettingsController extends BaseController {
   RxList<LogFileModel> logFiles = <LogFileModel>[].obs;
@@ -91,11 +107,6 @@ class OtherSettingsController extends BaseController {
     super.onInit();
   }
 
-  void setFirebaseEnable(bool e) {
-    AppSettingsController.instance.setFirebaseEnable(e);
-    FirebaseService.setCrashlytics(e);
-  }
-
   void setLogEnable(bool e) {
     AppSettingsController.instance.setLogEnable(e);
     if (e) {
@@ -144,16 +155,32 @@ class OtherSettingsController extends BaseController {
     SharePlus.instance.share(ShareParams(files: [XFile(item.path)]));
   }
 
-  void saveLogFile(LogFileModel item) async {
-    var filePath = await FilePicker.platform.saveFile(
-      allowedExtensions: ['log'],
-      type: FileType.custom,
-      fileName: item.name,
-    );
-    if (filePath != null) {
-      var file = File(item.path);
-      await file.copy(filePath);
-      SmartDialog.showToast("保存成功");
+  Future<void> saveLogFile(LogFileModel item) async {
+    try {
+      final file = File(item.path);
+      final savedUri = FilePicker.supportsSaveFileFromStream
+          ? await FilePicker.saveFileFromStream(
+              fileName: item.name,
+              data: file.openRead().map(Uint8List.fromList),
+              mimeType: 'text/plain',
+              darwinOptions: const DarwinOptions(saveExtensions: ['log']),
+              windowsOptions: const WindowsOptions(saveExtensions: ['log']),
+              linuxOptions: const LinuxOptions(saveExtensions: ['log']),
+            )
+          : await FilePicker.saveFile(
+              fileName: item.name,
+              bytes: await file.readAsBytes(),
+              mimeType: 'text/plain',
+              darwinOptions: const DarwinOptions(saveExtensions: ['log']),
+              windowsOptions: const WindowsOptions(saveExtensions: ['log']),
+              linuxOptions: const LinuxOptions(saveExtensions: ['log']),
+            );
+      if (savedUri != null) {
+        SmartDialog.showToast("保存成功");
+      }
+    } catch (error, stackTrace) {
+      Log.e("保存日志失败：$error", stackTrace);
+      SmartDialog.showToast("保存日志失败");
     }
   }
 
@@ -167,20 +194,18 @@ class OtherSettingsController extends BaseController {
       );
       final bytes = Uint8List.fromList(utf8.encode(jsonEncode(data)));
 
-      final inlineSave = Platform.isAndroid || Platform.isIOS || kIsWeb;
-      final path = await FilePicker.platform.saveFile(
-        allowedExtensions: ['json'],
-        type: FileType.custom,
+      final savedUri = await FilePicker.saveFile(
         fileName: "simple_live_config.json",
-        bytes: inlineSave ? bytes : null,
+        bytes: bytes,
+        mimeType: 'application/json',
+        darwinOptions: const DarwinOptions(saveExtensions: ['json']),
+        windowsOptions: const WindowsOptions(saveExtensions: ['json']),
+        linuxOptions: const LinuxOptions(saveExtensions: ['json']),
       );
 
-      if (path == null && !kIsWeb) {
+      if (savedUri == null) {
         SmartDialog.showToast("保存取消");
         return;
-      }
-      if (!inlineSave && path != null) {
-        await File(path).writeAsBytes(bytes);
       }
       SmartDialog.showToast("保存成功");
     } catch (e, s) {
@@ -191,21 +216,13 @@ class OtherSettingsController extends BaseController {
 
   void importConfig() async {
     try {
-      final file = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         allowedExtensions: ['json'],
         type: FileType.custom,
       );
       if (file == null) return;
 
-      final filePath = file.files.single.path;
-      if (filePath == null) {
-        throw const FormatException("无法读取配置文件路径");
-      }
-      final configFile = File(filePath);
-      if (await configFile.length() > ConfigTransferCodec.maxDocumentBytes) {
-        throw const FormatException("配置文件过大");
-      }
-      final rawText = await configFile.readAsString();
+      final rawText = await readConfigJsonImport(file);
       final payload = ConfigTransferCodec.decode(jsonDecode(rawText));
 
       if (payload.platform != Platform.operatingSystem &&

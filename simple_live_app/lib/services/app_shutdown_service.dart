@@ -9,7 +9,7 @@ import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:simple_live_app/services/window_service.dart';
 
 class AppShutdownService extends GetxService with WidgetsBindingObserver {
   static AppShutdownService get instance => Get.find<AppShutdownService>();
@@ -103,8 +103,7 @@ class AppShutdownService extends GetxService with WidgetsBindingObserver {
     await flushTransientState();
 
     if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
-      await windowManager.setPreventClose(false);
-      await windowManager.destroy();
+      await WindowService.instance.closeAfterFlush();
       return;
     }
     await SystemNavigator.pop(animated: true);

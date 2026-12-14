@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:simple_live_app/app/theme/legacy_material.dart';
 
 /// 来自 https://github.com/adar2378/tab_indicator_styler
 
