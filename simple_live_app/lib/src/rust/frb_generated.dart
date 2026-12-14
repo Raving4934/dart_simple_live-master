@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1540820557;
+  int get rustContentHash => -1839861043;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<Uint8List> crateApiDanmakuMaskDanmakuMaskAllowListBatch({
+  Uint8List crateApiDanmakuMaskDanmakuMaskAllowListBatch({
     required DanmakuMask that,
     required List<String> texts,
     required BigInt nowMs,
@@ -94,15 +94,10 @@ abstract class RustLibApi extends BaseApi {
   void crateApiDanmakuMaskDanmakuMaskDispose({required DanmakuMask that});
 
   DanmakuMask crateApiDanmakuMaskDanmakuMaskNew({
-    required int baseWindowMs,
-    required int bucketCount,
+    required int windowSeconds,
     required bool useNormalization,
-    required bool useFrequencyControl,
     required int maxFrequency,
-    required bool adaptiveWindow,
   });
-
-  void crateApiDanmakuMaskDanmakuMaskReset({required DanmakuMask that});
 
   Future<void> crateApiSimpleInitApp();
 
@@ -124,14 +119,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<Uint8List> crateApiDanmakuMaskDanmakuMaskAllowListBatch({
+  Uint8List crateApiDanmakuMaskDanmakuMaskAllowListBatch({
     required DanmakuMask that,
     required List<String> texts,
     required BigInt nowMs,
   }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDanmakuMask(
             that,
@@ -139,12 +134,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_list_String(texts, serializer);
           sse_encode_u_64(nowMs, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 1,
-            port: port_,
-          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -194,23 +184,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   DanmakuMask crateApiDanmakuMaskDanmakuMaskNew({
-    required int baseWindowMs,
-    required int bucketCount,
+    required int windowSeconds,
     required bool useNormalization,
-    required bool useFrequencyControl,
     required int maxFrequency,
-    required bool adaptiveWindow,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_u_32(baseWindowMs, serializer);
-          sse_encode_u_16(bucketCount, serializer);
+          sse_encode_u_16(windowSeconds, serializer);
           sse_encode_bool(useNormalization, serializer);
-          sse_encode_bool(useFrequencyControl, serializer);
           sse_encode_u_16(maxFrequency, serializer);
-          sse_encode_bool(adaptiveWindow, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
@@ -219,14 +203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiDanmakuMaskDanmakuMaskNewConstMeta,
-        argValues: [
-          baseWindowMs,
-          bucketCount,
-          useNormalization,
-          useFrequencyControl,
-          maxFrequency,
-          adaptiveWindow,
-        ],
+        argValues: [windowSeconds, useNormalization, maxFrequency],
         apiImpl: this,
       ),
     );
@@ -235,43 +212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiDanmakuMaskDanmakuMaskNewConstMeta =>
       const TaskConstMeta(
         debugName: "DanmakuMask_new",
-        argNames: [
-          "baseWindowMs",
-          "bucketCount",
-          "useNormalization",
-          "useFrequencyControl",
-          "maxFrequency",
-          "adaptiveWindow",
-        ],
-      );
-
-  @override
-  void crateApiDanmakuMaskDanmakuMaskReset({required DanmakuMask that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDanmakuMask(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDanmakuMaskDanmakuMaskResetConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDanmakuMaskDanmakuMaskResetConstMeta =>
-      const TaskConstMeta(
-        debugName: "DanmakuMask_reset",
-        argNames: ["that"],
+        argNames: ["windowSeconds", "useNormalization", "maxFrequency"],
       );
 
   @override
@@ -283,7 +224,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 4,
             port: port_,
           );
         },
@@ -364,12 +305,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   int dco_decode_u_16(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as int;
-  }
-
-  @protected
-  int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
   }
@@ -470,12 +405,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint16();
-  }
-
-  @protected
-  int sse_decode_u_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint32();
   }
 
   @protected
@@ -584,12 +513,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_u_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint32(self);
-  }
-
-  @protected
   void sse_encode_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
@@ -638,9 +561,8 @@ class DanmakuMaskImpl extends RustOpaque implements DanmakuMask {
         RustLib.instance.api.rust_arc_decrement_strong_count_DanmakuMaskPtr,
   );
 
-  /// 批量判断是否允许
-  /// 返回 Vec<u8>：1 = 允许，0 = 屏蔽
-  Future<Uint8List> allowListBatch({
+  /// 1 = 允许，0 = 屏蔽；同步处理使调用方能在批量达到上限时立即排空。
+  Uint8List allowListBatch({
     required List<String> texts,
     required BigInt nowMs,
   }) => RustLib.instance.api.crateApiDanmakuMaskDanmakuMaskAllowListBatch(
@@ -650,11 +572,6 @@ class DanmakuMaskImpl extends RustOpaque implements DanmakuMask {
   );
 
   void dispose() => RustLib.instance.api.crateApiDanmakuMaskDanmakuMaskDispose(
-    that: this,
-  );
-
-  /// 重置状态
-  void reset() => RustLib.instance.api.crateApiDanmakuMaskDanmakuMaskReset(
     that: this,
   );
 }

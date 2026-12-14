@@ -277,13 +277,14 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                     SettingsSwitch(
                       value: frequencyControl,
                       title: '弹幕显示频率',
+                      subtitle: '同一内容每个窗口默认显示一次，开启后按下方次数显示',
                       onChanged: AppSettingsController
                           .instance.setDanmuFrequencyControl,
                     ),
                     if (frequencyControl) ...[
                       const _SettingsDivider(),
                       SettingsNumber(
-                        title: '显示频率（次）',
+                        title: '每个窗口最多显示（次）',
                         value: AppSettingsController
                             .instance.danmuMaxFrequency.value,
                         step: 1,

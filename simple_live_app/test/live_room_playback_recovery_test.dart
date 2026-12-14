@@ -13,11 +13,16 @@ import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/src/rust/api/danmaku_mask.dart';
+import 'package:simple_live_app/src/rust/frb_generated.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 
 import 'support/smart_dialog_host.dart';
+import 'support/tracked_danmaku_mask.dart';
 
 void main() {
+  setUpAll(RustLib.init);
+  tearDownAll(RustLib.dispose);
+
   testWidgets('选线只打开选中 Media，并保留 HTTPS 策略和请求头', (tester) async {
     await _withPlayback(tester, (h) async {
       h.settings.playerForceHttps.value = true;
@@ -468,7 +473,9 @@ class _PlaybackHarness {
   final _MemorySettings settings;
   final _ControlledSite site = _ControlledSite();
   final _FakePlatformPlayer platform = _FakePlatformPlayer();
-  final _UnusedDanmakuMask mask = _UnusedDanmakuMask();
+  final TrackedDanmakuMask mask = TrackedDanmakuMask(
+    DanmakuMask(windowSeconds: 15, useNormalization: true, maxFrequency: 1),
+  );
   late final _PlaybackRoomController controller;
 
   Future<void> selectLine(WidgetTester tester, int index) async {
@@ -540,18 +547,6 @@ class _PlaybackRoomController extends LiveRoomController {
 
   @override
   Future<void> resetSystem() async {}
-}
-
-class _UnusedDanmakuMask implements DanmakuMask {
-  int disposeCalls = 0;
-  @override
-  void dispose() {
-    disposeCalls++;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw StateError('Unexpected Rust call: ${invocation.memberName}');
 }
 
 class _PlayerFacade implements Player {

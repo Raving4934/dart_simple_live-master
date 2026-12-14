@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:canvas_danmaku/canvas_danmaku.dart';
@@ -44,16 +45,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   final Site pSite;
   final String pRoomId;
   late LiveDanmaku liveDanmaku;
-  late DanmakuMask rustDanmakuMask;
-
-  List<LiveMessage> danmakuBuffer = [];
+  DanmakuMask? rustDanmakuMask;
+  ({bool enabled, int window, bool normalize, int frequency})? _danmakuSettings;
+  List<LiveMessage> _danmakuBuffer = [];
   Timer? _routeStartTimer;
-  Timer? danmakuTimer;
+  Timer? _danmakuTimer;
   Timer? _superChatTimer;
   Timer? _superChatExpiryTimer;
   bool _superChatTabVisible = false;
-  bool _isProcessingBuffer = false;
-  int _danmakuBatchGeneration = 0;
 
   final OperationGeneration _roomGeneration = OperationGeneration();
   final OperationGeneration _playbackGeneration = OperationGeneration();
@@ -96,7 +95,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   RxList<LiveMessage> messages = RxList<LiveMessage>();
   final BoundedDeferredBuffer<LiveMessage> _chatMessageBuffer =
       BoundedDeferredBuffer<LiveMessage>(maxVisible: 400, maxDeferred: 100);
+  final List<LiveMessage> _chatMessages = <LiveMessage>[];
   final List<LiveMessage> _pendingChatMessages = <LiveMessage>[];
+  final ListQueue<LiveMessage> _recentChatMessages = ListQueue<LiveMessage>();
+  bool _chatMessagesDirty = false;
   Timer? _chatFlushTimer;
   bool _chatScrollScheduled = false;
   final DanmakuShieldMatcher _shieldMatcher = DanmakuShieldMatcher();
@@ -187,7 +189,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     scrollController.addListener(scrollListener);
 
-    _initDanmakuMask();
+    _updateDanmakuMask();
     super.onInit();
   }
 
@@ -215,83 +217,79 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     return queued;
   }
 
-  void _invalidateDanmakuWork() {
-    _danmakuBatchGeneration++;
-    danmakuTimer?.cancel();
-    danmakuTimer = null;
-    danmakuBuffer.clear();
+  void _clearDanmakuBuffer() {
+    _danmakuTimer?.cancel();
+    _danmakuTimer = null;
+    _danmakuBuffer.clear();
   }
 
-  void _initDanmakuMask() {
-    rustDanmakuMask = DanmakuMask(
-      baseWindowMs: AppSettingsController.instance.danmuWindowMs.value * 1000,
-      bucketCount: AppSettingsController.instance.danmuWindowMs.value,
-      useNormalization:
-          AppSettingsController.instance.danmuTextNormalization.value,
-      useFrequencyControl:
-          AppSettingsController.instance.danmuFrequencyControl.value,
-      maxFrequency: AppSettingsController.instance.danmuMaxFrequency.value,
-      adaptiveWindow: false,
+  void _updateDanmakuMask({bool reset = false}) {
+    final settings = AppSettingsController.instance;
+    final next = (
+      enabled: settings.danmakuMaskEnable.value,
+      window: settings.danmuWindowMs.value,
+      normalize: settings.danmuTextNormalization.value,
+      frequency: settings.danmuFrequencyControl.value
+          ? settings.danmuMaxFrequency.value
+          : 1,
     );
+    if (!reset && next == _danmakuSettings) return;
+    // 已接收的消息先按旧设置处理，新设置从下一条消息开始生效。
+    _processDanmakuBuffer();
+    rustDanmakuMask?.dispose();
+    rustDanmakuMask = next.enabled
+        ? DanmakuMask(
+            windowSeconds: next.window,
+            useNormalization: next.normalize,
+            maxFrequency: next.frequency,
+          )
+        : null;
+    _danmakuSettings = next;
   }
 
   void _scheduleDanmakuBufferProcessing() {
-    if (isBackground || danmakuTimer?.isActive == true) return;
-    danmakuTimer = Timer(const Duration(milliseconds: 500), () {
-      danmakuTimer = null;
+    // 满批立即处理，不丢弃原始输入，也不积累等待 Rust 的异步任务。
+    if (_danmakuBuffer.length >= 256) {
       _processDanmakuBuffer();
-    });
+      return;
+    }
+    _danmakuTimer ??= Timer(
+      const Duration(milliseconds: 500),
+      _processDanmakuBuffer,
+    );
   }
 
-  // 缓存降低跨线程消息开销 估算弹幕延迟在800ms左右
-  void _processDanmakuBuffer() async {
-    if (_isProcessingBuffer) return;
-    if (danmakuBuffer.isEmpty) return;
+  void _processDanmakuBuffer() {
+    _danmakuTimer?.cancel();
+    _danmakuTimer = null;
+    if (_danmakuBuffer.isEmpty) return;
+    final batch = _danmakuBuffer;
+    _danmakuBuffer = [];
+    final allowed = rustDanmakuMask!.allowListBatch(
+      texts: batch.map((message) => message.message).toList(),
+      nowMs: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+    );
+    final filtered = [
+      for (var index = 0; index < batch.length; index++)
+        if (allowed[index] == 1) batch[index],
+    ];
+    if (filtered.isNotEmpty) _displayChatMessages(filtered);
+  }
 
-    _isProcessingBuffer = true;
-    final batchGeneration = _danmakuBatchGeneration;
-    try {
-      final batch = List<LiveMessage>.from(danmakuBuffer);
-      danmakuBuffer.clear();
-
-      final batchMessages = batch.map((e) => e.message).toList();
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final allowedResults = await rustDanmakuMask.allowListBatch(
-          texts: batchMessages, nowMs: BigInt.from(nowMs));
-
-      if (batchGeneration != _danmakuBatchGeneration || isClosed) return;
-
-      final filteredBatch = <LiveMessage>[];
-      for (int i = 0; i < batch.length; i++) {
-        if (allowedResults[i] == 1) {
-          filteredBatch.add(batch[i]);
-        }
-      }
-
-      if (filteredBatch.isEmpty) return;
-
-      _appendChatMessages(filteredBatch);
-      if (!liveStatus.value || isBackground) {
-        return;
-      }
-
-      addDanmaku(filteredBatch
-          .map((msg) => DanmakuContentItem(
-                msg.message,
-                color: Color.fromARGB(
-                  255,
-                  msg.color.r,
-                  msg.color.g,
-                  msg.color.b,
-                ),
-              ))
-          .toList());
-    } finally {
-      _isProcessingBuffer = false;
-      if (!isClosed && danmakuBuffer.isNotEmpty) {
-        _scheduleDanmakuBufferProcessing();
-      }
-    }
+  void _displayChatMessages(List<LiveMessage> batch) {
+    _appendChatMessages(batch);
+    if (!liveStatus.value || isBackground) return;
+    addDanmaku(batch
+        .map((message) => DanmakuContentItem(
+              message.message,
+              color: Color.fromARGB(
+                255,
+                message.color.r,
+                message.color.g,
+                message.color.b,
+              ),
+            ))
+        .toList());
   }
 
   void scrollListener() {
@@ -362,7 +360,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   Future<void> refreshRoom() async {
     _roomGeneration.next();
     _playbackGeneration.next();
-    _invalidateDanmakuWork();
+    _clearDanmakuBuffer();
     _clearHuyaGiftEffects();
     superChats.clear();
     _superChatTimer?.cancel();
@@ -398,7 +396,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   /// 接收到WebSocket信息
-  void onWSMessage(LiveMessage msg) async {
+  void onWSMessage(LiveMessage msg) {
+    if (isClosed) return;
     if (msg.type == LiveMessageType.chat) {
       final matchedRule = _shieldMatcher.match(
         msg.message,
@@ -414,28 +413,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         return;
       }
 
-      //  messages.length>n 预加载部分弹幕后启用去重功能
-      if (AppSettingsController.instance.danmakuMaskEnable.value &&
-          messages.length > 50) {
-        danmakuBuffer.add(msg);
+      _updateDanmakuMask();
+      // 前台仍按已发布的聊天数预加载；后台按同一有界聊天快照计数。
+      final chatCount = isBackground ? _chatMessages.length : messages.length;
+      if (rustDanmakuMask != null && chatCount > 50) {
+        _danmakuBuffer.add(msg);
         _scheduleDanmakuBufferProcessing();
       } else {
-        _appendChatMessages([msg]);
-        if (!liveStatus.value || isBackground) {
-          return;
-        }
-
-        addDanmaku([
-          DanmakuContentItem(
-            msg.message,
-            color: Color.fromARGB(
-              255,
-              msg.color.r,
-              msg.color.g,
-              msg.color.b,
-            ),
-          ),
-        ]);
+        _displayChatMessages([msg]);
       }
     } else if (msg.type == LiveMessageType.online) {
       online.value = msg.data;
@@ -455,7 +440,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       // 进场事件只进入普通聊天流，不参与贵宾人数推算，也不再占用独立
       // 固定区域；其视觉样式由聊天气泡设置统一控制。
       if (msg.message.isNotEmpty) {
-        _addEventMessage(msg);
+        _appendChatMessages([msg]);
       }
     }
   }
@@ -472,30 +457,52 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     return null;
   }
 
-  void _addEventMessage(LiveMessage msg) {
-    _appendChatMessages([msg]);
-  }
-
   void _appendChatMessages(Iterable<LiveMessage> newMessages) {
-    _pendingChatMessages.addAll(newMessages);
-    if (_chatFlushTimer?.isActive == true) return;
-    // 以一到两帧为窗口合并高频消息，避免每条弹幕都刷新整个 RxList。
-    _chatFlushTimer = Timer(const Duration(milliseconds: 24), () {
-      _chatFlushTimer = null;
-      _flushPendingChatMessages();
-    });
+    if (isBackground) {
+      _storeChatMessages(newMessages);
+      return;
+    }
+    // 保留前400条和后400条，发布时才能沿用原有的滚动状态决定策略：
+    // 上拉时补足最早记录并留最后100条，自动滚动时只留最后400条。
+    final visibleLimit = _chatMessageBuffer.maxVisible;
+    for (final message in newMessages) {
+      if (_pendingChatMessages.length < visibleLimit) {
+        _pendingChatMessages.add(message);
+      } else {
+        if (_recentChatMessages.length == visibleLimit) {
+          _recentChatMessages.removeFirst();
+        }
+        _recentChatMessages.addLast(message);
+      }
+    }
+    _chatFlushTimer ??= Timer(
+      const Duration(milliseconds: 24),
+      _flushChatMessages,
+    );
   }
 
-  void _flushPendingChatMessages() {
-    if (_pendingChatMessages.isEmpty || isClosed) return;
-    final batch = List<LiveMessage>.of(_pendingChatMessages);
-    _pendingChatMessages.clear();
+  void _storeChatMessages(Iterable<LiveMessage> batch) {
     final added = _chatMessageBuffer.append(
-      messages,
+      _chatMessages,
       batch,
       preserveVisible: disableAutoScroll.value,
     );
-    if (added == 0) return;
+    if (added > 0) _chatMessagesDirty = true;
+  }
+
+  void _flushChatMessages() {
+    _chatFlushTimer?.cancel();
+    _chatFlushTimer = null;
+    _storeChatMessages(_pendingChatMessages.followedBy(_recentChatMessages));
+    _pendingChatMessages.clear();
+    _recentChatMessages.clear();
+    _publishChatMessages();
+  }
+
+  void _publishChatMessages() {
+    if (!_chatMessagesDirty || isBackground || isClosed) return;
+    _chatMessagesDirty = false;
+    messages.value = List.of(_chatMessages);
     _scheduleChatScrollToBottom();
   }
 
@@ -504,13 +511,16 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     _chatScrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chatScrollScheduled = false;
-      if (!isClosed) chatScrollToBottom();
+      if (!isClosed && !isBackground) chatScrollToBottom();
     });
   }
 
   void resumeChatAutoScroll() {
     disableAutoScroll.value = false;
-    _chatMessageBuffer.resume(messages);
+    if (_chatMessageBuffer.resume(_chatMessages) > 0) {
+      _chatMessagesDirty = true;
+    }
+    _publishChatMessages();
     _scheduleChatScrollToBottom();
   }
 
@@ -526,7 +536,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     switch (action) {
       case GiftMessageUiAction.appendText:
         // 非虎牙平台仍保留原有的文字礼物事件。
-        _addEventMessage(message);
+        _appendChatMessages([message]);
         return;
       case GiftMessageUiAction.discard:
         return;
@@ -568,19 +578,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   /// 添加一条系统消息
   void addSysMsg(String msg) {
-    final added = _chatMessageBuffer.append(
-      messages,
-      [
-        LiveMessage(
-          type: LiveMessageType.chat,
-          userName: "LiveSysMessage",
-          message: msg,
-          color: LiveMessageColor.white,
-        ),
-      ],
-      preserveVisible: disableAutoScroll.value,
-    );
-    if (added > 0) _scheduleChatScrollToBottom();
+    _storeChatMessages([
+      LiveMessage(
+        type: LiveMessageType.chat,
+        userName: "LiveSysMessage",
+        message: msg,
+        color: LiveMessageColor.white,
+      ),
+    ]);
+    _publishChatMessages();
   }
 
   /// 接收到WebSocket关闭信息
@@ -601,7 +607,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     final siteSnapshot = site;
     final roomIdSnapshot = roomId;
     final danmakuSnapshot = liveDanmaku;
-    _invalidateDanmakuWork();
+    _clearDanmakuBuffer();
 
     final showLoadingDialog = detail.value != null;
     if (showLoadingDialog) {
@@ -1439,10 +1445,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     _roomGeneration.next();
     _playbackGeneration.next();
-    _invalidateDanmakuWork();
+    _clearDanmakuBuffer();
     _chatFlushTimer?.cancel();
     _chatFlushTimer = null;
+    _chatMessages.clear();
     _pendingChatMessages.clear();
+    _recentChatMessages.clear();
+    _chatMessagesDirty = false;
     _loadingDialogGeneration = null;
     SmartDialog.dismiss(status: SmartStatus.loading);
 
@@ -1471,7 +1480,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     // 重新设置LiveDanmaku
     liveDanmaku = site.liveSite.getDanmaku();
-    rustDanmakuMask.reset();
+    _updateDanmakuMask(reset: true);
 
     await Future.wait<void>([
       previousDanmaku.stop(),
@@ -1504,8 +1513,7 @@ $errorStackTrace''');
       isBackground = true;
       danmakuController?.clear();
       danmakuController?.pause();
-      danmakuTimer?.cancel();
-      danmakuTimer = null;
+      _flushChatMessages();
       _superChatTimer?.cancel();
       _superChatTimer = null;
       _superChatExpiryTimer?.cancel();
@@ -1515,11 +1523,11 @@ $errorStackTrace''');
     }
 
     if (!isBackground) return;
+    // 先处理最后一批后台输入，不把它们补播为滚动弹幕。
+    _processDanmakuBuffer();
     isBackground = false;
     danmakuController?.resume();
-    if (danmakuBuffer.isNotEmpty) {
-      _scheduleDanmakuBufferProcessing();
-    }
+    _flushChatMessages();
     _scheduleSuperChatExpiry();
     _ensureSuperChatTimer();
   }
@@ -1528,7 +1536,7 @@ $errorStackTrace''');
   void onClose() {
     _roomGeneration.next();
     _playbackGeneration.next();
-    _invalidateDanmakuWork();
+    _clearDanmakuBuffer();
     WidgetsBinding.instance.removeObserver(this);
     scrollController.removeListener(scrollListener);
     _routeStartTimer?.cancel();
@@ -1559,11 +1567,13 @@ $errorStackTrace''');
         () async {
           _huyaGiftQueue.clear();
           _chatMessageBuffer.clear();
+          _chatMessages.clear();
           _pendingChatMessages.clear();
+          _recentChatMessages.clear();
           await Future.wait<void>([
             HistoryService.instance.stop(expectedRoomId: expectedHistoryId),
             closingDanmaku.stop(),
-          ]).whenComplete(danmakuMask.dispose);
+          ]).whenComplete(() => danmakuMask?.dispose());
         },
         Priority.idle,
         debugLabel: 'slive-live-room-cleanup',
