@@ -9,10 +9,12 @@ import 'package:simple_live_app/services/platform_service.dart';
 
 class AccountController extends GetxController {
   void bilibiliTap() async {
-    if (BiliBiliAccountService.instance.logined.value) {
+    final account = BiliBiliAccountService.instance;
+    final session = account.session;
+    if (account.logined.value) {
       var result = await Utils.showAlertDialog("确定要退出哔哩哔哩账号吗？", title: "退出登录");
-      if (result) {
-        BiliBiliAccountService.instance.logout();
+      if (result && !isClosed && account.ownsSession(session)) {
+        account.logout();
       }
     } else {
       //AppNavigator.toBiliBiliLogin();
@@ -65,25 +67,34 @@ class AccountController extends GetxController {
   }
 
   void doCookieLogin() async {
+    final account = BiliBiliAccountService.instance;
+    final session = account.session;
     var cookie = await Utils.showEditTextDialog(
       "",
       title: "请输入Cookie",
       hintText: "请输入Cookie",
     );
-    if (cookie == null || cookie.isEmpty) {
+    if (cookie == null ||
+        cookie.isEmpty ||
+        isClosed ||
+        !account.ownsSession(session)) {
       return;
     }
-    BiliBiliAccountService.instance.setCookie(cookie);
-    await BiliBiliAccountService.instance.loadUserInfo();
+    account.setCookie(cookie);
+    await account.loadUserInfo();
   }
 
   // 需要用户手动复制抖音的Cookie
   void douyinTap() async {
-    if (PlatformService.instance.douyinLogined.value) {
-      var result =
-          await Utils.showAlertDialog("确定要清除抖音Cookie吗？", title: "清除Cookie");
-      if (result) {
-        PlatformService.instance.douyinLogout();
+    final platform = PlatformService.instance;
+    final session = platform.douyinSession;
+    if (platform.douyinLogined.value) {
+      var result = await Utils.showAlertDialog(
+        "确定要清除抖音Cookie吗？",
+        title: "清除Cookie",
+      );
+      if (result && !isClosed && platform.ownsDouyinSession(session)) {
+        platform.douyinLogout();
       }
     } else {
       final cookie = await Utils.showEditTextDialog(
@@ -91,10 +102,15 @@ class AccountController extends GetxController {
         title: "请输入抖音Cookie",
         hintText: "__ac_nonce=...;__ac_signature=...;sessionid=...;",
       );
-      if (cookie == null || cookie.isEmpty) return;
-      PlatformService.instance.setDouyinCookie(cookie);
+      if (cookie == null ||
+          cookie.isEmpty ||
+          isClosed ||
+          !platform.ownsDouyinSession(session)) {
+        return;
+      }
+      platform.setDouyinCookie(cookie);
       // 检查输入的cookie是否有效
-      await PlatformService.instance.loadDouyinUserInfo();
+      await platform.loadDouyinUserInfo();
     }
   }
 }

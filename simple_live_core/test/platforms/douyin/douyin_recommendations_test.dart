@@ -15,7 +15,7 @@ void main() {
   setUp(() {
     originalDio = HttpClient.instance.dio;
     mockDio = Dio();
-    site = DouyinSite()..headers['cookie'] = 'ttwid=fixture';
+    site = DouyinSite()..cookie = 'ttwid=fixture';
     requests = [];
     body = _sample('first');
     fail = false;

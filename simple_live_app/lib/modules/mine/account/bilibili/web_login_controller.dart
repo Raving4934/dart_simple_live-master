@@ -5,8 +5,15 @@ import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/bilibili_account_service.dart';
 
 class BiliBiliWebLoginController extends BaseController {
+  BiliBiliWebLoginController({CookieManager? cookieManager})
+    : cookieManager = cookieManager ?? CookieManager.instance();
+
   InAppWebViewController? webViewController;
-  final CookieManager cookieManager = CookieManager.instance();
+  final CookieManager cookieManager;
+  final _account = BiliBiliAccountService.instance;
+  final _session = BiliBiliAccountService.instance.session;
+
+  bool get _canLogin => !isClosed && _account.ownsSession(_session);
   void onWebViewCreated(InAppWebViewController controller) {
     webViewController = controller;
     webViewController!.loadUrl(
@@ -31,15 +38,19 @@ class BiliBiliWebLoginController extends BaseController {
   }
 
   Future<bool> logined() async {
+    if (!_canLogin) return false;
     try {
-      var cookies =
-          await cookieManager.getCookies(url: WebUri("https://bilibili.com"));
-      if (cookies.isEmpty) {
+      var cookies = await cookieManager.getCookies(
+        url: WebUri("https://bilibili.com"),
+      );
+      if (!_canLogin || cookies.isEmpty) {
         return false;
       }
       var cookieStr = cookies.map((e) => "${e.name}=${e.value}").join(";");
-      BiliBiliAccountService.instance.setCookie(cookieStr);
-      await BiliBiliAccountService.instance.loadUserInfo();
+      _account.setCookie(cookieStr);
+      final session = _account.session;
+      await _account.loadUserInfo();
+      if (isClosed || !_account.ownsSession(session)) return false;
       Get.back();
       return true;
     } catch (e) {

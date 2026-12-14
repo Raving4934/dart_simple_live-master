@@ -25,6 +25,7 @@ class BiliBiliQRLoginController extends GetxController
   var qrcodeKey = '';
   var _generation = 0;
   var _isForeground = true;
+  int? _accountSession;
 
   /// 二维码状态
   /// - [0] 加载中
@@ -39,7 +40,8 @@ class BiliBiliQRLoginController extends GetxController
     super.onInit();
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
-    _isForeground = binding.lifecycleState == null ||
+    _isForeground =
+        binding.lifecycleState == null ||
         binding.lifecycleState == AppLifecycleState.resumed;
     unawaited(loadQRCode());
   }
@@ -47,6 +49,7 @@ class BiliBiliQRLoginController extends GetxController
   Future<void> loadQRCode() async {
     _stopPoll();
     final generation = ++_generation;
+    _accountSession = BiliBiliAccountService.instance.session;
     qrcodeKey = '';
     try {
       qrStatus.value = QRStatus.loading;
@@ -84,7 +87,9 @@ class BiliBiliQRLoginController extends GetxController
   Future<void> pollQRStatus() {
     final key = qrcodeKey;
     final generation = _generation;
-    if (!_isForeground || key.isEmpty) return Future.value();
+    if (!_isForeground || key.isEmpty || !_isCurrent(generation)) {
+      return Future.value();
+    }
     return _pollFlight.run(() => _pollQRStatus(key, generation));
   }
 
@@ -114,10 +119,12 @@ class BiliBiliQRLoginController extends GetxController
           return;
         }
 
-        BiliBiliAccountService.instance.setCookie(cookies.join(';'));
-        await BiliBiliAccountService.instance.loadUserInfo();
-        if (!_canApplyPollResponse(generation, key)) return;
+        final account = BiliBiliAccountService.instance;
+        account.setCookie(cookies.join(';'));
+        _accountSession = account.session;
         _stopPoll();
+        await account.loadUserInfo();
+        if (!_canApplyPollResponse(generation, key)) return;
         qrcodeKey = '';
         Get.back();
       } else if (code == 86038) {
@@ -146,7 +153,10 @@ class BiliBiliQRLoginController extends GetxController
         .toList(growable: false);
   }
 
-  bool _isCurrent(int generation) => !isClosed && generation == _generation;
+  bool _isCurrent(int generation) =>
+      !isClosed &&
+      generation == _generation &&
+      BiliBiliAccountService.instance.ownsSession(_accountSession);
 
   void _stopPoll() {
     timer?.cancel();

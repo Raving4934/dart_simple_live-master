@@ -3,6 +3,7 @@ import 'package:archive/archive.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/interface/sync_resource.dart';
 import 'package:simple_live_app/services/bilibili_account_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/platform_service.dart';
 
 class UserAccountCookieSyncResource implements SyncResource<Map<String, String?>> {
   @override
@@ -36,8 +37,8 @@ class UserAccountCookieSyncResource implements SyncResource<Map<String, String?>
       BiliBiliAccountService.instance.loadUserInfo();
     }
     if (data['douyin_cookie'] != null) {
-      await LocalStorageService.instance
-          .setValue(LocalStorageService.kDouyinCookie, data['douyin_cookie']);
+      PlatformService.instance.setDouyinCookie(data['douyin_cookie']!);
+      PlatformService.instance.loadDouyinUserInfo();
     }
   }
 

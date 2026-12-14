@@ -20,29 +20,40 @@ class PlatformService extends GetxService {
       (Sites.allSites[Constant.kDouyin]!.liveSite as DouyinSite);
 
   var douyinLogined = false.obs;
-  var douyinCookie = "";
+  var _douyinCookie = "";
+  var _douyinSession = 0;
+  var _douyinProfileGeneration = 0;
   var douyinName = "未登录".obs;
   var douyinHlsFirst = false;
 
-  void _initDouyin() {
-    douyinHlsFirst = LocalStorageService.instance
-        .getValue(LocalStorageService.kDouyinHlsFirst, false);
-    _setDouyinHlsFirst();
-    douyinCookie = LocalStorageService.instance
-        .getValue(LocalStorageService.kDouyinCookie, "");
-    douyinLogined.value = douyinCookie.isNotEmpty;
-    // 先应用本地 Cookie，账号昵称的网络刷新延迟到首帧之后执行。
-    _setDouyinSiteCookie();
-  }
+  String get douyinCookie => _douyinCookie;
+  int get douyinSession => _douyinSession;
 
-  void _setDouyinHlsFirst() {
+  bool ownsDouyinSession(int? session) =>
+      !isClosed && session == _douyinSession;
+
+  void _initDouyin() {
+    douyinHlsFirst = LocalStorageService.instance.getValue(
+      LocalStorageService.kDouyinHlsFirst,
+      false,
+    );
     _douyinSite.hlsFirst = douyinHlsFirst;
+    // 先应用本地 Cookie，账号昵称的网络刷新延迟到首帧之后执行。
+    _applyDouyinCookie(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kDouyinCookie,
+        "",
+      ),
+    );
   }
 
   Future<void> loadDouyinUserInfo() async {
-    if (douyinCookie.isEmpty) return;
+    final requestCookie = douyinCookie;
+    if (requestCookie.isEmpty) return;
+    final generation = ++_douyinProfileGeneration;
     try {
-      final data = await _douyinSite.getUserInfoByCookie(douyinCookie);
+      final data = await _douyinSite.getUserInfoByCookie(requestCookie);
+      if (isClosed || generation != _douyinProfileGeneration) return;
       if (data.isEmpty) {
         SmartDialog.showToast("抖音登录已失效，请重新登录");
         douyinLogout();
@@ -50,34 +61,31 @@ class PlatformService extends GetxService {
       }
       var info = DouyinUserInfoModel.fromJson(data);
       douyinName.value = info.nickname!;
-      douyinLogined.value = true;
-      _setDouyinSiteCookie();
     } catch (e) {
+      if (isClosed || generation != _douyinProfileGeneration) return;
       SmartDialog.showToast("获取抖音登录用户信息失败，可前往账号管理重试");
     }
   }
 
-  void _setDouyinSiteCookie() {
-    if (douyinCookie.isEmpty) {
-      _douyinSite.headers.remove("cookie");
-    } else {
-      _douyinSite.headers["cookie"] = douyinCookie;
-    }
+  void setDouyinCookie(String cookie) {
+    _applyDouyinCookie(cookie);
+    LocalStorageService.instance.setValue(
+      LocalStorageService.kDouyinCookie,
+      cookie,
+    );
   }
 
-  void setDouyinCookie(String cookie) {
-    douyinCookie = cookie;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDouyinCookie, cookie);
+  void _applyDouyinCookie(String cookie) {
+    _douyinSession++;
+    _douyinProfileGeneration++;
+    _douyinCookie = cookie;
+    douyinLogined.value = cookie.isNotEmpty;
+    douyinName.value = "未登录";
+    _douyinSite.cookie = cookie;
   }
 
   void douyinLogout() async {
-    douyinCookie = "";
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDouyinCookie, "");
-    douyinLogined.value = false;
-    douyinName.value = "未登录";
-    _setDouyinSiteCookie();
+    setDouyinCookie("");
     if (Platform.isAndroid || Platform.isIOS) {
       CookieManager cookieManager = CookieManager.instance();
       await cookieManager.deleteAllCookies();

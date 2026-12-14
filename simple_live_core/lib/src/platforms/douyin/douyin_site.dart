@@ -23,31 +23,50 @@ class DouyinSite implements LiveSite {
 
   static const String kDefaultAuthority = "live.douyin.com";
 
-  Map<String, dynamic> headers = {
+  String _cookie = '';
+  int _cookieGeneration = 0;
+  Future<void>? _headerInitialization;
+  static final _ttwid = RegExp(r'(?:^|;\s*)ttwid=[^;\s]+');
+
+  String get cookie => _cookie;
+
+  set cookie(String value) {
+    _cookie = value;
+    _cookieGeneration++;
+    _headerInitialization = null;
+  }
+
+  Map<String, dynamic> get _headers => {
     "Authority": kDefaultAuthority,
     "Referer": kDefaultReferer,
     "User-Agent": DouyinRequestParams.kDefaultUserAgent,
+    if (_cookie.isNotEmpty) "cookie": _cookie,
   };
 
   Future<Map<String, dynamic>> getRequestHeaders() async {
+    if (!_ttwid.hasMatch(_cookie)) {
+      await (_headerInitialization ??=
+          _initializeHeaders(_cookieGeneration, _cookie));
+    }
+    return _headers;
+  }
+
+  Future<void> _initializeHeaders(int generation, String existingCookie) async {
     try {
-      final existCookies = headers['cookie'] ?? '';
-      if (existCookies.contains('ttwid')) {
-        return headers;
-      }
-      var head = await HttpClient.instance
-          .head("https://live.douyin.com", header: headers);
-      head.headers["set-cookie"]?.forEach((element) {
-        var cookie = element.split(";")[0];
-        if (cookie.contains("ttwid")) {
-          final newCookie = '$cookie; $existCookies';
-          headers['cookie'] = newCookie;
+      final head = await HttpClient.instance
+          .head("https://live.douyin.com", header: _headers);
+      if (generation != _cookieGeneration) return;
+      for (final value in head.headers["set-cookie"] ?? const <String>[]) {
+        final token = value.split(';').first.trim();
+        if (_ttwid.hasMatch(token)) {
+          _cookie = '$token; $existingCookie';
         }
-      });
-      return headers;
+      }
     } catch (e) {
       CoreLog.error(e);
-      return headers;
+    } finally {
+      // 凭据切换后，旧初始化既不能提交 Cookie，也不能清除新任务。
+      if (generation == _cookieGeneration) _headerInitialization = null;
     }
   }
 
@@ -426,7 +445,7 @@ class DouyinSite implements LiveSite {
   Future<String> _getWebCookie(String webRid) async {
     var headResp = await HttpClient.instance.head(
       "https://live.douyin.com/$webRid",
-      header: headers,
+      header: _headers,
     );
     var dyCookie = "";
     headResp.headers["set-cookie"]?.forEach((element) {
