@@ -1,27 +1,26 @@
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/sites.dart';
 
 class IndexedSettingsController extends GetxController {
-  RxList<String> siteSort = RxList<String>();
-  RxList<String> homeSort = RxList<String>();
-  @override
-  void onInit() {
-    siteSort = AppSettingsController.instance.siteSort;
-    homeSort = AppSettingsController.instance.homeSort;
-    super.onInit();
-  }
+  List<Site> get sites => Sites.supportSites;
+  RxList<String> get homeSort => AppSettingsController.instance.homeSort;
 
   void updateSiteSort(int oldIndex, int newIndex) {
-    final String item = siteSort.removeAt(oldIndex);
-    siteSort.insert(newIndex, item);
-    // ignore: invalid_use_of_protected_member
-    AppSettingsController.instance.setSiteSort(siteSort.value);
+    final settings = AppSettingsController.instance;
+    final order = settings.siteSort.toList();
+    final visible = sites.map((site) => site.id).toList();
+    final slots = visible.map(order.indexOf).toList();
+    visible.insert(newIndex, visible.removeAt(oldIndex));
+    for (var index = 0; index < slots.length; index++) {
+      order[slots[index]] = visible[index];
+    }
+    settings.setSiteSort(order);
   }
 
   void updateHomeSort(int oldIndex, int newIndex) {
-    final String item = homeSort.removeAt(oldIndex);
-    homeSort.insert(newIndex, item);
-    // ignore: invalid_use_of_protected_member
-    AppSettingsController.instance.setHomeSort(homeSort.value);
+    final order = homeSort.toList();
+    order.insert(newIndex, order.removeAt(oldIndex));
+    AppSettingsController.instance.setHomeSort(order);
   }
 }

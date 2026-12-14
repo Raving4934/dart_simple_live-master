@@ -1,7 +1,6 @@
 import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/constant.dart';
-import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/theme/slive_theme.dart';
 import 'package:simple_live_app/modules/settings/indexed_settings/indexed_settings_controller.dart';
 import 'package:simple_live_app/widgets/glass/slive_glass_surface.dart';
@@ -59,25 +58,22 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
           ),
           SettingsCard(
             child: Obx(() {
-              final keys = controller.siteSort
-                  .where((key) => Sites.allSites[key]?.name != 'Twitch')
-                  .toList(growable: false);
+              final sites = controller.sites;
               return ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 onReorderItem: controller.updateSiteSort,
                 proxyDecorator: _dragProxyDecorator,
                 children: [
-                  for (var index = 0; index < keys.length; index++)
+                  for (var index = 0; index < sites.length; index++)
                     _ReorderSettingTile(
-                      key: ValueKey('site-${Sites.allSites[keys[index]]!.id}'),
-                      title: Sites.allSites[keys[index]]!.name,
-                      showDivider: index < keys.length - 1,
+                      key: ValueKey('site-${sites[index].id}'),
+                      title: sites[index].name,
+                      showDivider: index < sites.length - 1,
                       leading: _SoftIconPlate(
-                        tint: context.sliveColors
-                            .platform(Sites.allSites[keys[index]]!.id),
+                        tint: context.sliveColors.platform(sites[index].id),
                         child: Image.asset(
-                          Sites.allSites[keys[index]]!.logo,
+                          sites[index].logo,
                           width: 24,
                           height: 24,
                           filterQuality: FilterQuality.medium,
