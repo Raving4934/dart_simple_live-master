@@ -2,6 +2,15 @@ name: app-build-action-release
 
 on:
   workflow_dispatch:
+    inputs:
+      build_target:
+        description: Build and publish all platforms, or produce an ARM64 APK artifact.
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - android-arm64
   push:
     tags:
       - "v*"
@@ -91,7 +100,14 @@ jobs:
 
       - name: Build signed APKs
         working-directory: simple_live_app
-        run: flutter build apk --release --split-per-abi
+        env:
+          BUILD_TARGET: ${{ inputs.build_target }}
+        run: |
+          args=(--release --split-per-abi)
+          if [ "${BUILD_TARGET}" = "android-arm64" ]; then
+            args+=(--target-platform android-arm64)
+          fi
+          flutter build apk "${args[@]}"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -105,6 +121,7 @@ jobs:
             simple_live_app/build/app/outputs/flutter-apk/app-x86_64-release.apk
 
   build-linux:
+    if: ${{ inputs.build_target != 'android-arm64' }}
     needs: quality
     strategy:
       fail-fast: false
@@ -183,6 +200,7 @@ jobs:
             simple_live_app/build/dist/*/*.zip
 
   build-windows:
+    if: ${{ inputs.build_target != 'android-arm64' }}
     needs: quality
     runs-on: windows-latest
     timeout-minutes: 90
@@ -249,6 +267,7 @@ jobs:
             simple_live_app/build/dist/*/*.exe
 
   release:
+    if: ${{ inputs.build_target != 'android-arm64' }}
     needs:
       - quality
       - build-android
