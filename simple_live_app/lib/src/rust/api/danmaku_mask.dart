@@ -17,6 +17,7 @@ abstract class DanmakuMask implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  @override
   void dispose();
 
   factory DanmakuMask({
