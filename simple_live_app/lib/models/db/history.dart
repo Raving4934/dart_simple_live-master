@@ -15,6 +15,7 @@ class History implements Mappable {
     required this.updateTime,
     this.watchDuration = "00:00:00",
     this.syncDuration = 0,
+    this.deleted = false,
   });
 
   ///id=siteId_roomId
@@ -42,29 +43,35 @@ class History implements Mappable {
   @HiveField(7)
   int syncDuration;
 
-  Duration get duration => watchDuration!.toDuration(); //for filter
+  /// 删除记录也参与同步，防止旧设备重新带回已迁出的观看历史。
+  @HiveField(8, defaultValue: false)
+  bool deleted;
+
+  Duration get duration => watchDuration?.toDuration() ?? Duration.zero;
 
   factory History.fromJson(Map<String, dynamic> json) => History(
-        id: json["id"],
-        roomId: json["roomId"],
-        siteId: json["siteId"],
-        userName: json["userName"],
-        face: json["face"],
-        updateTime: DateTime.parse(json["updateTime"]),
-        watchDuration: json["watchDuration"] ?? "00:00:00",
-        syncDuration: json["syncDuration"] ?? 0,
-      );
+    id: json["id"],
+    roomId: json["roomId"],
+    siteId: json["siteId"],
+    userName: json["userName"],
+    face: json["face"],
+    updateTime: DateTime.parse(json["updateTime"]),
+    watchDuration: json["watchDuration"] ?? "00:00:00",
+    syncDuration: json["syncDuration"] ?? 0,
+    deleted: json["deleted"] ?? false,
+  );
 
   Map<String, dynamic> toJson() => {
-        "id": id,
-        "roomId": roomId,
-        "siteId": siteId,
-        "userName": userName,
-        "face": face,
-        "updateTime": updateTime.toString(),
-        "watchDuration": watchDuration ?? "00:00:00",
-        "syncDuration": syncDuration,
-      };
+    "id": id,
+    "roomId": roomId,
+    "siteId": siteId,
+    "userName": userName,
+    "face": face,
+    "updateTime": updateTime.toString(),
+    "watchDuration": watchDuration ?? "00:00:00",
+    "syncDuration": syncDuration,
+    "deleted": deleted,
+  };
 
   History copyWith({
     String? id,
@@ -75,6 +82,7 @@ class History implements Mappable {
     String? siteId,
     String? userName,
     String? face,
+    bool? deleted,
   }) {
     return History(
       id: id ?? this.id,
@@ -85,6 +93,7 @@ class History implements Mappable {
       siteId: siteId ?? this.siteId,
       userName: userName ?? this.userName,
       face: face ?? this.face,
+      deleted: deleted ?? this.deleted,
     );
   }
 

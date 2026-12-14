@@ -1,4 +1,4 @@
-﻿import 'package:archive/archive.dart';
+import 'package:archive/archive.dart';
 
 abstract class SyncResource<T> {
   String get fileName;
@@ -16,8 +16,10 @@ abstract class SyncResource<T> {
   T merge(T local, T remote);
 }
 
-/// 只有带“本地待同步增量”的资源需要实现。远端首次不存在时，先把增量
-/// 折叠进最终快照，避免首次上传后下次同步再次累加。
-abstract interface class InitialBidirectionalSyncResource<T> {
-  T prepareInitialBidirectional(T local);
+/// 带本地待同步增量的资源。读取返回独立快照；上传成功后只确认快照中
+/// 已上传的部分，保留网络等待期间发生的编辑、观看和身份迁移。
+abstract interface class IncrementalSyncResource<T> implements SyncResource<T> {
+  T prepareInitialUpload(T local);
+
+  Future<void> acknowledgeUpload(T original, T uploaded);
 }

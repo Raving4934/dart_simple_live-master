@@ -170,7 +170,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       if (!isLive) _clearHuyaGiftEffects();
     });
     followed.value =
-        FollowService.instance.getFollowExist("${site.id}_$roomId");
+        DBService.instance.getFollowExist("${site.id}_$roomId");
     // 等顶层路由转场完成后再启动关注数据和直播间网络请求。之前只延后一帧，
     // 房间详情、WebSocket 与响应式更新仍会撞进 180ms 的进入动画窗口。
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -626,16 +626,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
           roomDetail.roomId != roomIdSnapshot) {
         rxRoomId.value = roomDetail.roomId;
         if (followed.value) {
-          DBService.instance.deleteFollow("${siteSnapshot.id}_$roomIdSnapshot");
-          DBService.instance.addFollow(
-            FollowUser(
-              id: "${siteSnapshot.id}_${roomDetail.roomId}",
-              roomId: roomDetail.roomId,
-              siteId: siteSnapshot.id,
-              userName: roomDetail.userName,
-              face: roomDetail.userAvatar,
-              addTime: DateTime.now(),
-            ),
+          await FollowService.instance.updateFollowInfo(
+            "${siteSnapshot.id}_$roomIdSnapshot",
+            siteSnapshot.id,
+            roomDetail.roomId,
+            roomDetail,
           );
         } else {
           followed.value = DBService.instance.getFollowExist(
@@ -653,8 +648,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         ),
       );
 
-      addHistory();
-      followed.value = FollowService.instance.getFollowExist(
+      await addHistory();
+      if (!_isRoomGenerationActive(roomGeneration)) return;
+      followed.value = DBService.instance.getFollowExist(
         "${siteSnapshot.id}_${rxRoomId.value}",
       );
       online.value = roomDetail.online;
@@ -1057,7 +1053,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   /// 添加历史记录
-  void addHistory() {
+  Future<void> addHistory() async {
     if (detail.value == null) {
       return;
     }
@@ -1070,7 +1066,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       face: detail.value?.userAvatar ?? "",
       updateTime: DateTime.now(),
     );
-    HistoryService.instance.start(history);
+    await HistoryService.instance.start(history);
   }
 
   /// 关注用户
@@ -1080,7 +1076,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
     var id = "${site.id}_$roomId";
     var historyDuration =
-        HistoryService.instance.getHistoryDuration(followUserId: id);
+        DBService.instance.getHistory(id)?.watchDuration ?? "00:00:00";
     await FollowService.instance.addFollow(
       FollowUser(
         id: id,
@@ -1451,7 +1447,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     SmartDialog.dismiss(status: SmartStatus.loading);
 
     final previousDanmaku = liveDanmaku;
-    final historyReset = HistoryService.instance.reset("${site.id}_$roomId");
+    final historyReset = HistoryService.instance.stop();
     _clearHuyaGiftEffects();
     rxSite.value = site;
     rxRoomId.value = roomId;

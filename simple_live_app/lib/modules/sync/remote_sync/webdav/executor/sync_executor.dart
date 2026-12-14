@@ -12,6 +12,7 @@ import 'package:simple_live_app/modules/sync/remote_sync/webdav/resources/histor
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/resources/settings_sync_resource.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/resources/user_account_cookie_sync_resource.dart';
 import 'package:simple_live_app/requests/webdav_client.dart';
+import 'package:simple_live_app/services/history_service.dart';
 
 class SyncExecutor {
   static final SyncExecutor instance = SyncExecutor._();
@@ -21,7 +22,8 @@ class SyncExecutor {
   static const int maxArchiveEntryBytes = 8 * 1024 * 1024;
   static const int maxArchiveUncompressedBytes = 32 * 1024 * 1024;
 
-  late _WebDAVSyncTransport _transport;
+  late Future<List<int>> Function() _recovery;
+  late Future<bool> Function(Uint8List) _backup;
   bool _configured = false;
   List<SyncResource> _resources = <SyncResource>[];
 
@@ -29,10 +31,9 @@ class SyncExecutor {
 
   @visibleForTesting
   SyncExecutor.forTesting({
-    required Future<List<int>> Function() recovery,
-    required Future<bool> Function(Uint8List data) backup,
-  })  : _transport = _CallbackWebDAVSyncTransport(recovery, backup),
-        _configured = true;
+    required this._recovery,
+    required this._backup,
+  }) : _configured = true;
 
   void buildExecutorAttr(
     DAVClient davClient, {
@@ -42,7 +43,8 @@ class SyncExecutor {
     bool isSyncAccount = true,
     bool isSyncSetting = true,
   }) {
-    _transport = _DAVClientSyncTransport(davClient);
+    _recovery = davClient.recovery;
+    _backup = davClient.backup;
     _configured = true;
     _replaceResources(
       isSyncFollows: isSyncFollows,
@@ -105,33 +107,48 @@ class SyncExecutor {
     final uploadArchive = Archive();
     final pendingLocalSaves = <Future<void> Function()>[];
 
-    for (final resource in _resources) {
-      final local = await resource.loadLocal();
-      final remote =
-          remoteArchive == null ? null : resource.loadRemote(remoteArchive);
+    final hasIncrementalResources =
+        mode == SyncMode.bidirectional &&
+        _resources.any((resource) => resource is IncrementalSyncResource);
+    Future<void> prepare() async {
+      for (final resource in _resources) {
+        final local = await resource.loadLocal();
+        final remote = remoteArchive == null
+            ? null
+            : resource.loadRemote(remoteArchive);
 
-      switch (mode) {
-        case SyncMode.uploadAll:
-          resource.saveRemote(uploadArchive, local);
-          break;
-        case SyncMode.recoveryAll:
-          if (remote != null) {
-            await resource.saveLocal(remote);
-          }
-          break;
-        case SyncMode.bidirectional:
-          final merged = remote == null
-              ? resource is InitialBidirectionalSyncResource
-                  ? (resource as InitialBidirectionalSyncResource)
-                      .prepareInitialBidirectional(local)
-                  : local
-              : resource.merge(local, remote);
-          // 先生成并上传远端快照，上传确认成功后再清零本地同步增量。
-          // 若网络失败，本地仍保留增量，下次同步不会静默丢失观看时长。
-          pendingLocalSaves.add(() => resource.saveLocal(merged));
-          resource.saveRemote(uploadArchive, merged);
-          break;
+        switch (mode) {
+          case SyncMode.uploadAll:
+            resource.saveRemote(uploadArchive, local);
+            break;
+          case SyncMode.recoveryAll:
+            if (remote != null) {
+              await resource.saveLocal(remote);
+            }
+            break;
+          case SyncMode.bidirectional:
+            final IncrementalSyncResource? incremental =
+                resource is IncrementalSyncResource ? resource : null;
+            final merged = remote == null
+                ? incremental?.prepareInitialUpload(local) ?? local
+                : resource.merge(local, remote);
+            // 上传失败不消费本地增量；确认时以 original 为基准保留新写入。
+            pendingLocalSaves.add(
+              () => incremental == null
+                  ? resource.saveLocal(merged)
+                  : incremental.acknowledgeUpload(local, merged),
+            );
+            resource.saveRemote(uploadArchive, merged);
+            break;
+        }
       }
+    }
+
+    if (hasIncrementalResources) {
+      // Follow 和 History 共用计时增量；不能让 Timer 或身份迁移夹在两份快照之间。
+      await HistoryService.instance.commitHistory(prepare);
+    } else {
+      await prepare();
     }
 
     if (mode != SyncMode.recoveryAll) {
@@ -141,14 +158,23 @@ class SyncExecutor {
           '生成的 WebDAV 备份超过 ${maxDownloadBytes ~/ (1024 * 1024)} MiB',
         );
       }
-      final success = await _transport.backup(Uint8List.fromList(zipBytes));
+      final success = await _backup(Uint8List.fromList(zipBytes));
       if (!success) {
         throw StateError('WebDAV 备份上传失败');
       }
     }
 
-    for (final saveLocal in pendingLocalSaves) {
-      await saveLocal();
+    Future<void> confirmUpload() async {
+      for (final saveLocal in pendingLocalSaves) {
+        await saveLocal();
+      }
+    }
+
+    if (hasIncrementalResources) {
+      // 全部确认共用一次计时 checkpoint，避免 Follow 确认之后才写回旧历史增量。
+      await HistoryService.instance.commitHistory(confirmUpload);
+    } else {
+      await confirmUpload();
     }
   }
 
@@ -156,7 +182,7 @@ class SyncExecutor {
   Future<Archive?> _doWebDAVFetch() async {
     late final List<int> data;
     try {
-      data = await _transport.recovery();
+      data = await _recovery();
     } catch (error, stackTrace) {
       if (_isNotFound(error)) return null;
       Log.e('WebDAV 恢复失败：$error', stackTrace);
@@ -202,9 +228,7 @@ class SyncExecutor {
           );
         }
         if (entry.size < 0 || entry.size > maxArchiveEntryBytes) {
-          throw WebDAVBackupValidationException(
-            'WebDAV 备份条目过大：${entry.name}',
-          );
+          throw WebDAVBackupValidationException('WebDAV 备份条目过大：${entry.name}');
         }
         totalUncompressedBytes += entry.size;
         if (totalUncompressedBytes > maxArchiveUncompressedBytes) {
@@ -213,37 +237,6 @@ class SyncExecutor {
       },
     );
   }
-}
-
-abstract interface class _WebDAVSyncTransport {
-  Future<List<int>> recovery();
-
-  Future<bool> backup(Uint8List data);
-}
-
-class _DAVClientSyncTransport implements _WebDAVSyncTransport {
-  const _DAVClientSyncTransport(this.client);
-
-  final DAVClient client;
-
-  @override
-  Future<bool> backup(Uint8List data) => client.backup(data);
-
-  @override
-  Future<List<int>> recovery() => client.recovery();
-}
-
-class _CallbackWebDAVSyncTransport implements _WebDAVSyncTransport {
-  const _CallbackWebDAVSyncTransport(this._recovery, this._backup);
-
-  final Future<List<int>> Function() _recovery;
-  final Future<bool> Function(Uint8List data) _backup;
-
-  @override
-  Future<bool> backup(Uint8List data) => _backup(data);
-
-  @override
-  Future<List<int>> recovery() => _recovery();
 }
 
 class WebDAVBackupValidationException implements Exception {

@@ -18,7 +18,9 @@ class LocalSyncDataMerger {
     final result = {for (final item in existing) item.id: item};
     for (final item in incoming) {
       final current = result[item.id];
-      result[item.id] = current == null ? item : _mergeFollow(current, item);
+      result[item.id] = current == null
+          ? item
+          : resolveFollowState(current, item) ?? current;
     }
     return result;
   }
@@ -47,36 +49,12 @@ class LocalSyncDataMerger {
         : {for (final item in existing) item.id: item};
     for (final item in incoming) {
       final current = result[item.id];
-      if (current == null || !current.updateTime.isAfter(item.updateTime)) {
+      final comparison = current?.updateTime.compareTo(item.updateTime) ?? -1;
+      if (comparison < 0 ||
+          (comparison == 0 && (!current!.deleted || item.deleted))) {
         result[item.id] = item;
       }
     }
     return result;
-  }
-
-  static FollowUser _mergeFollow(
-    FollowUser current,
-    FollowUser incoming,
-  ) {
-    if (current.deleted && incoming.deleted) {
-      return incoming.deletionTimeMillis >= current.deletionTimeMillis
-          ? incoming
-          : current;
-    }
-
-    if (current.deleted) {
-      return current.deletionTimeMillis >= incoming.followTimeMillis
-          ? current
-          : incoming;
-    }
-
-    if (incoming.deleted) {
-      return incoming.deletionTimeMillis >= current.followTimeMillis
-          ? incoming
-          : current;
-    }
-
-    // “不覆盖”模式只补充缺失记录；同 ID 的本地正常关注保持不变。
-    return current;
   }
 }

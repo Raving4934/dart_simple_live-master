@@ -223,10 +223,10 @@ class RemoteSyncWebDAVController extends BaseController {
   void doWebDAVBidirectional() async {
     SmartDialog.showLoading(msg: "正在双向同步数据");
     try {
+      DateTime syncTime = DateTime.now();
       await _sync(mode: SyncMode.bidirectional);
       SmartDialog.dismiss();
       SmartDialog.showToast('同步完成');
-      DateTime syncTime = DateTime.now();
       lastRecoverTime.value = Utils.parseTime(syncTime);
       LocalStorageService.instance.setValue(
           LocalStorageService.kWebDAVLastRecoverTime,

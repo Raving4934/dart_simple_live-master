@@ -29,7 +29,7 @@ void main() {
       updateTime: DateTime(2026, 9, 2),
     );
 
-    final prepared = resource.prepareInitialBidirectional([local]);
+    final prepared = resource.prepareInitialUpload([local]);
 
     expect(prepared.single.watchDuration, '0:00:30');
     expect(prepared.single.syncDuration, 0);

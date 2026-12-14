@@ -57,7 +57,7 @@ class SyncDeviceController extends BaseController {
     try {
       var overlay = await showOverlayDialog();
       SmartDialog.showLoading(msg: "同步中...");
-      final histories = DBService.instance.getHistories();
+      final histories = DBService.instance.getAllHistories();
       final data = histories.map((item) => item.toJson()).toList();
       await request.syncHistory(client, data, overlay: overlay);
       SmartDialog.showToast("已同步历史记录");

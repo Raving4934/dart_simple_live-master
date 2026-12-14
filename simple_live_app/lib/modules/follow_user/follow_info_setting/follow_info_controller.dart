@@ -7,20 +7,15 @@ import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
 import 'package:simple_live_app/models/db/follow_user.dart' show FollowUser;
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
-import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/services/follow_service.dart';
-import 'package:simple_live_app/services/history_service.dart';
-import 'package:simple_live_core/simple_live_core.dart';
+import 'package:simple_live_app/services/db_service.dart';
 
-class FollowInfoController extends BasePageController<FollowUser> {
+class FollowInfoController extends BaseController {
   final Rxn<FollowUser> followUser = Rxn<FollowUser>();
 
   // 下拉可选标签：只包含“全部”+用户自定义标签
   final RxList<FollowUserTag> tagOptions = <FollowUserTag>[].obs;
   final Rx<FollowUserTag?> selectedTag = Rx<FollowUserTag?>(null);
-
-  // 平台迁移预留：列出除当前平台外的其余平台
-  final RxList<Site> migrationSites = <Site>[].obs;
 
   // 平台迁移：输入链接
   final TextEditingController migrationUrlController = TextEditingController();
@@ -37,54 +32,36 @@ class FollowInfoController extends BasePageController<FollowUser> {
     }
 
     _initTagOptions();
-    _initMigrationSites();
   }
 
   void _initTagOptions() {
-    final List<FollowUserTag> options =
-        FollowService.instance.getTagOptionsWithAll();
+    final options = FollowService.instance.getTagOptionsWithAll();
     tagOptions.assignAll(options);
-
-    // 设置选中项
     final current = followUser.value;
     if (current != null) {
-      FollowUserTag? matched;
-      for (final e in options) {
-        if (e.tag == current.tag) {
-          matched = e;
-          break;
-        }
-      }
-      selectedTag.value = matched ?? options.first;
+      selectedTag.value = options.firstWhere(
+        (tag) => tag.tag == current.tag,
+        orElse: () => options.first,
+      );
     }
   }
 
-  void _initMigrationSites() {
-    final current = followUser.value;
-    if (current == null) {
-      migrationSites.clear();
-      return;
-    }
-    final List<Site> all = Sites.supportSites;
-    migrationSites.assignAll(
-      all.where((s) => s.id != current.siteId).toList(),
-    );
-  }
-
-  void changeTag(FollowUserTag newTag) {
+  Future<void> changeTag(FollowUserTag newTag) async {
     final current = followUser.value;
     if (current == null) return;
-    FollowService.instance.setFollowTag(current, newTag);
-    selectedTag.value = newTag;
-    followUser.refresh();
+    final updated = await FollowService.instance.setFollowTag(current, newTag);
+    if (updated != null) followUser.value = updated;
+    _initTagOptions();
   }
 
   Future<void> updateRemark(String newRemark) async {
     final current = followUser.value;
     if (current == null) return;
-    current.remark = newRemark;
-    await FollowService.instance.addFollow(current);
-    followUser.refresh();
+    final updated = await FollowService.instance.updateRemark(
+      current.id,
+      newRemark,
+    );
+    if (updated != null) followUser.value = updated;
   }
 
   Future<void> pasteFromClipboard() async {
@@ -111,113 +88,73 @@ class FollowInfoController extends BasePageController<FollowUser> {
     final current = followUser.value;
     if (current == null) return;
 
-    // 防呆
-    bool contain =
-        FollowService.instance.getFollowExist("${newSite.id}_$newRoomId");
-    if (contain == true) {
+    if (DBService.instance.getFollowExist("${newSite.id}_$newRoomId")) {
       SmartDialog.showToast('目标主播已关注，无需迁移');
       return;
     }
 
-    final confirmed = await Get.dialog<bool>(AlertDialog(
-      title: const Text('确认迁移'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-              '从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}'),
-          const SizedBox(height: 8),
-          Text('到：${newSite.name}  房间号：$newRoomId'),
+    final confirmed = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('确认迁移'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}',
+            ),
+            const SizedBox(height: 8),
+            Text('到：${newSite.name}  房间号：$newRoomId'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('确定'),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Get.back(result: false),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Get.back(result: true),
-          child: const Text('确定'),
-        ),
-      ],
-    ));
+    );
 
     if (confirmed != true) return;
 
-    await _migrateTo(newSite, newRoomId);
-    SmartDialog.showToast('迁移成功');
+    if (await _migrateTo(newSite, newRoomId)) SmartDialog.showToast('迁移成功');
   }
 
-  @override
   Future<void> refreshData() async {
-    pageLoadding.value = true;
-    var site = Sites.allSites[followUser.value?.siteId]!;
-    await _migrateTo(site, followUser.value!.roomId);
-    pageLoadding.value = false;
-    SmartDialog.showToast('已刷新用户信息');
+    final current = followUser.value;
+    if (current != null &&
+        await _migrateTo(Sites.allSites[current.siteId]!, current.roomId)) {
+      SmartDialog.showToast('已刷新用户信息');
+    }
   }
 
-  Future<void> _migrateTo(Site targetSite, String targetRoomId) async {
-    final current = followUser.value;
-    if (current == null) return;
-    // 获取目标直播间详细信息 用于更新主播名和头像
-    LiveRoomDetail detail =
-        await targetSite.liveSite.getRoomDetail(roomId: targetRoomId);
-    // 复制并更新关键信息
-    final FollowUser newFollow = FollowUser(
-      id: '${targetSite.id}_$targetRoomId',
-      roomId: targetRoomId,
-      siteId: targetSite.id,
-      userName: detail.userName,
-      face: detail.userAvatar,
-      addTime: current.addTime,
-      watchDuration: current.watchDuration,
-      tag: current.tag,
-    );
-    newFollow.liveStatus.value = current.liveStatus.value;
-    // 更新标签归属
-    if (current.tag != '全部') {
-      FollowUserTag? tagObj;
-      for (final t in FollowService.instance.followTagList) {
-        if (t.tag == current.tag) {
-          tagObj = t;
-          break;
-        }
-      }
-      if (tagObj != null) {
-        // 自刷新和迁移逻辑一致：删旧增新
-        tagObj.userId.remove(current.id);
-        tagObj.userId.add(newFollow.id);
-        await FollowService.instance.updateFollowUserTag(tagObj);
-      }
+  Future<bool> _migrateTo(Site targetSite, String targetRoomId) async {
+    final sourceId = followUser.value?.id;
+    if (sourceId == null || pageLoadding.value) return false;
+    pageLoadding.value = true;
+    try {
+      final detail = await targetSite.liveSite.getRoomDetail(
+        roomId: targetRoomId,
+      );
+      followUser.value = await FollowService.instance.updateFollowInfo(
+        sourceId,
+        targetSite.id,
+        detail.roomId,
+        detail,
+      );
+      _initTagOptions();
+      return true;
+    } catch (error) {
+      handleError(error);
+      return false;
+    } finally {
+      pageLoadding.value = false;
     }
-
-    // 替换关注
-    await FollowService.instance.removeFollowUser(current.id);
-    await FollowService.instance.addFollow(newFollow);
-
-    // 更新关注同时 更新历史记录数据
-    History? oldHistory = HistoryService.instance.getHistory(current.id);
-    // null直接生成
-    if (oldHistory != null) {
-      await HistoryService.instance.delHistory(oldHistory.id);
-    }
-    final History newHistory = History(
-      id: '${targetSite.id}_$targetRoomId',
-      roomId: targetRoomId,
-      siteId: targetSite.id,
-      userName: detail.userName,
-      face: detail.userAvatar,
-      watchDuration: newFollow.watchDuration,
-      updateTime: DateTime.now(),
-    );
-    await HistoryService.instance.addOrUpdateHistory(newHistory);
-
-    // 刷新本地数据并更新UI
-    await FollowService.instance.loadData(updateStatus: false);
-    followUser.value = newFollow;
-    _initMigrationSites();
   }
 
   @override

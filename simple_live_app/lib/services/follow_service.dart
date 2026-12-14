@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:simple_live_app/app/theme/legacy_material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive_ce.dart' show Box;
 import 'package:pinyin/pinyin.dart';
 import 'package:pool/pool.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -25,6 +25,7 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/services/db_service.dart';
+import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:synchronized/synchronized.dart';
 
@@ -110,28 +111,64 @@ class FollowService extends GetxService with WidgetsBindingObserver {
     super.onInit();
   }
 
-  Future<void> updateTagName(
-      FollowUserTag followUserTag, String newTagName) async {
-    final FollowUserTag newTag = followUserTag.copyWith(tag: newTagName);
-    updateFollowUserTag(newTag);
-    // update item's tag when update tagName
-    for (var i in newTag.userId) {
-      var follow = DBService.instance.followBox.get(i);
-      if (follow != null) {
-        follow.tag = newTagName;
-        await addFollow(follow);
+  /// 标签结构修改只使用锁内当前成员，界面的旧引用不能带回迁出 ID。
+  Future<void> editFollowTag(
+    String id, {
+    String? name,
+    int? position,
+    bool remove = false,
+  }) {
+    final db = DBService.instance;
+    return db.synchronizedWrite(() async {
+      final current = db.tagBox.get(id);
+      if (current == null || current.tag == '全部') return;
+      final others = db.tagBox.values.where((tag) => tag.id != id).toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+      if (name != null &&
+          name != current.tag &&
+          others.any((tag) => tag.tag == name)) {
+        throw StateError('标签名重复，修改失败');
       }
-    }
-  }
-
-  Future<void> updateFollowUserTag(FollowUserTag tag) async {
-    if (tag.tag == '全部') {
-      return;
-    }
-    await DBService.instance.updateFollowTag(tag);
-    // 查找并修改
-    var index = followTagList.indexWhere((oTag) => oTag.id == tag.id);
-    followTagList[index] = tag;
+      var nextId = id;
+      if (position != null) {
+        final index = position.clamp(0, others.length);
+        nextId = FractionalIndexing.generateKeyBetween(
+          index > 0 ? others[index - 1].id : null,
+          index < others.length ? others[index].id : null,
+        );
+      }
+      final next = remove
+          ? null
+          : current.copyWith(
+              id: nextId,
+              tag: name,
+              userId: [...current.userId],
+            );
+      final follows = name == null && !remove
+          ? <FollowUser>[]
+          : db
+                .getFollowList()
+                .where((follow) => follow.tag == current.tag)
+                .toList();
+      final changed = follows
+          .map((follow) => follow.copy()..tag = next?.tag ?? '全部')
+          .toList();
+      try {
+        await db.followBox.putAll({
+          for (final follow in changed) follow.id: follow,
+        });
+        if (next != null) await db.tagBox.put(next.id, next);
+        if (next?.id != id) await db.tagBox.delete(id);
+      } catch (error, stack) {
+        await _rollback(error, stack, [
+          _restore(db.tagBox, id, current),
+          if (next != null && next.id != id) _restore(db.tagBox, next.id, null),
+          for (final follow in follows)
+            _restore(db.followBox, follow.id, follow),
+        ]);
+      }
+      await loadData(updateStatus: false);
+    });
   }
 
   Future<void> addFollowUserTag(String tag) async {
@@ -140,179 +177,232 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       SmartDialog.showToast("标签名重复，修改失败");
       return;
     }
-    FollowUserTag item = await DBService.instance.addFollowTag(tag);
-    followTagList.add(item);
-  }
-
-  Future removeFollowUserTag(FollowUserTag tag) async {
-    // 将tag下的所有follow设置为全部
-    for (var i in tag.userId) {
-      var follow = DBService.instance.followBox.get(i);
-      if (follow != null) {
-        follow.tag = "全部";
-        await FollowService.instance.addFollow(follow);
-      }
-    }
-    followTagList.remove(tag);
-    await DBService.instance.deleteFollowTag(tag.id);
-  }
-
-  // 获取用户自定义标签列表
-  void getAllTagList() {
-    var list = DBService.instance.getFollowTagList();
-    followTagList.assignAll(list);
+    await DBService.instance.addFollowTag(tag);
+    await loadData(updateStatus: false);
   }
 
   /// 获取包含“全部”的标签选项列表
   List<FollowUserTag> getTagOptionsWithAll() {
-    return [
-      FollowUserTag(id: '0', tag: '全部', userId: []),
-      ...followTagList,
-    ];
+    return [FollowUserTag(id: '0', tag: '全部', userId: []), ...followTagList];
   }
 
-  /// 为关注项设置标签（统一逻辑）
-  Future<void> setFollowTag(FollowUser item, FollowUserTag targetTag) async {
-    // 当前标签对象（可能为“全部”且不在 followTagList 中）
-    FollowUserTag? currentTag;
-    if (item.tag != '全部') {
-      for (final t in followTagList) {
-        if (t.tag == item.tag) {
-          currentTag = t;
-          break;
+  Future<FollowUser?> setFollowTag(FollowUser item, FollowUserTag targetTag) =>
+      _editFollow(item.id, (follow) {
+        final current = DBService.instance.tagBox.get(targetTag.id);
+        if (current == null && targetTag.tag != '全部') {
+          throw StateError('标签已变更，请重新选择');
         }
-      }
-    }
+        follow.tag = current?.tag ?? '全部';
+      });
 
-    // 从旧标签移除
-    if (currentTag != null) {
-      currentTag.userId.remove(item.id);
-      DBService.instance.updateFollowTag(currentTag);
-    }
-
-    // 添加到新标签（跳过“全部”）
-    if (targetTag.tag != '全部') {
-      // targetTag来源于UI选项，需定位真实对象
-      FollowUserTag? tar;
-      for (final t in followTagList) {
-        if (t.tag == targetTag.tag) {
-          tar = t;
-          break;
-        }
-      }
-      if (tar != null) {
-        tar.userId.addIf(!tar.userId.contains(item.id), item.id);
-        DBService.instance.updateFollowTag(tar);
-      }
-    }
-
-    // 更新FollowUser本身
-    item.tag = targetTag.tag;
-    await addFollow(item);
-  }
+  Future<FollowUser?> updateRemark(String id, String remark) =>
+      _editFollow(id, (follow) => follow.remark = remark);
 
   void filterDataByTag(FollowUserTag tag) {
-    // 清空curTagFollowList
-    curTagFollowList.clear();
-    // 用一个新的列表来存储需要删除的 userId
-    List<String> toRemove = [];
-    for (var id in tag.userId) {
-      if (followList.any((x) => x.id == id)) {
-        // 找到对应的 followUser 添加到 curTagFollowList
-        curTagFollowList.add(followList.firstWhere((x) => x.id == id));
-      } else {
-        // 标记要删除的 id
-        toRemove.add(id);
+    final current = followTagList.firstWhereOrNull((item) => item.id == tag.id);
+    final follows = {for (final follow in followList) follow.id: follow};
+    curTagFollowList.assignAll(
+      (current?.userId ?? const <String>[])
+          .map((id) => follows[id])
+          .whereType<FollowUser>(),
+    );
+    listSortByMethod(
+      curTagFollowList,
+      AppSettingsController.instance.followSortMethod.value,
+    );
+  }
+
+  String _romanName(FollowUser follow) => PinyinHelper.getShortPinyin(
+    (follow.remark?.isNotEmpty ?? false) ? follow.remark! : follow.userName,
+  ).normalize();
+
+  Future<void> _restore<E>(Box<E> box, String key, E? value) =>
+      Future<void>.sync(
+        () => value == null ? box.delete(key) : box.put(key, value),
+      );
+
+  Future<Never> _rollback(
+    Object error,
+    StackTrace stack,
+    List<Future<void>> restores,
+  ) async {
+    try {
+      await Future.wait(restores);
+    } catch (restoreError, restoreStack) {
+      Log.e('恢复关注写入失败: $restoreError', restoreStack);
+    }
+    Error.throwWithStackTrace(error, stack);
+  }
+
+  /// 资料页编辑和计时增量只修补锁内最新记录，不能把旧快照当成重新关注。
+  Future<FollowUser?> _editFollow(String id, void Function(FollowUser) edit) {
+    final db = DBService.instance;
+    return db.synchronizedWrite(() async {
+      final source = db.followBox.get(id);
+      if (source == null || source.deleted) return null;
+      final next = source.copy();
+      edit(next);
+      next.romanName = _romanName(next);
+      final tags = source.tag == next.tag && !next.deleted
+          ? <FollowUserTag>[]
+          : db.tagBox.values
+                .where((tag) => tag.tag == source.tag || tag.tag == next.tag)
+                .toList();
+      try {
+        await db.followBox.put(id, next);
+        if (tags.isNotEmpty) {
+          await db.tagBox.putAll({
+            for (final tag in tags)
+              tag.id: tag.copyWith(
+                userId: [
+                  ...tag.userId.where((member) => member != id),
+                  if (!next.deleted && tag.tag == next.tag) id,
+                ],
+              ),
+          });
+        }
+      } catch (error, stack) {
+        await _rollback(error, stack, [
+          _restore(db.followBox, id, source),
+          for (final tag in tags) _restore(db.tagBox, tag.id, tag),
+        ]);
       }
-    }
-    // 在遍历结束后统一移除不在 followList 中的 id
-    tag.userId.removeWhere((id) => toRemove.contains(id));
-    // 更新数据库
-    if (toRemove.isNotEmpty) {
-      DBService.instance.updateFollowTag(tag);
-    }
-    listSortByMethod(curTagFollowList,
-        AppSettingsController.instance.followSortMethod.value);
+      await loadData(updateStatus: false);
+      return next;
+    });
   }
 
-  void updateFollowTagOrder(FollowUserTag oldTag, FollowUserTag newTag) {
-    // 改变先落库再读库最后更新ui，这中间需要同步等待，数据流程糟糕，开发心智负担重
-    // 内存优先：实现外表操作结束后异步落库，多写代码 但逻辑较为简单
-    followTagList.removeWhere((x) => x.id == oldTag.id);
-    followTagList.add(newTag);
-    // hive 以 id排序，额外进行排序操作
-    followTagList.sort((tagA, tagB) => tagA.id.compareTo(tagB.id));
-
-    DBService.instance.deleteFollowTag(oldTag.id);
-    DBService.instance.updateFollowTag(newTag);
+  /// 唯一的资料刷新/身份迁移入口。会话锁在外，数据库普通锁在内。
+  Future<FollowUser> updateFollowInfo(
+    String sourceId,
+    String siteId,
+    String roomId,
+    LiveRoomDetail detail,
+  ) {
+    final db = DBService.instance;
+    final targetId = '${siteId}_$roomId';
+    return HistoryService.instance.commitHistory(
+      () => db.synchronizedWrite(() async {
+        final source = db.followBox.get(sourceId);
+        if (source == null || source.deleted) throw StateError('源主播已取消关注');
+        final moving = targetId != sourceId;
+        final target = db.followBox.get(targetId);
+        if (moving && target != null && !target.deleted) {
+          throw StateError('目标主播已关注，无需迁移');
+        }
+        final now = DateTime.now();
+        final oldHistory = db.historyBox.get(sourceId);
+        final targetHistory = moving ? db.historyBox.get(targetId) : null;
+        final tag = moving ? db.getFollowTag(source.tag) : null;
+        final next = source.copy()
+          ..id = targetId
+          ..siteId = siteId
+          ..roomId = roomId
+          ..userName = detail.userName
+          ..face = detail.userAvatar;
+        next.romanName = _romanName(next);
+        final sourceHistory =
+            db.getHistory(sourceId) ??
+            History(
+              id: sourceId,
+              roomId: source.roomId,
+              siteId: source.siteId,
+              userName: source.userName,
+              face: source.face,
+              updateTime: now,
+              watchDuration: source.watchDuration,
+              syncDuration: source.syncDuration,
+            );
+        final history = sourceHistory.copyWith(
+          id: targetId,
+          roomId: roomId,
+          siteId: siteId,
+          userName: detail.userName,
+          face: detail.userAvatar,
+        );
+        if (moving) {
+          // 两种模型是同一份观看时长的投影，不能相加。迁入新身份的
+          // 全部源时长都属于目标新增量，包括曾在旧身份同步过的部分。
+          final existing = db.getHistory(targetId);
+          history.syncDuration =
+              history.duration.inSeconds + (existing?.syncDuration ?? 0);
+          history.watchDuration =
+              (history.duration + (existing?.duration ?? Duration.zero))
+                  .toHMSString();
+          history.updateTime = now;
+          next.watchDuration = history.watchDuration;
+          next.watchDurationSec = history.duration.inSeconds;
+          next.syncDuration = history.syncDuration;
+          next.updateTime = now.millisecondsSinceEpoch;
+        }
+        final nextTag = tag?.copyWith(
+          userId: tag.userId
+              .where((id) => id != targetId)
+              .map((id) => id == sourceId ? targetId : id)
+              .toSet()
+              .toList(),
+        );
+        try {
+          await db.followBox.put(targetId, next);
+          await db.historyBox.put(targetId, history);
+          if (nextTag != null) await db.tagBox.put(nextTag.id, nextTag);
+          if (moving) {
+            await db.followBox.put(
+              sourceId,
+              source.copy()
+                ..deleted = true
+                ..syncDuration = 0
+                ..updateTime = now.millisecondsSinceEpoch,
+            );
+            await db.historyBox.put(
+              sourceId,
+              sourceHistory.copyWith(
+                deleted: true,
+                syncDuration: 0,
+                updateTime: now,
+              ),
+            );
+          }
+        } catch (error, stack) {
+          // 每个恢复都尝试，仍向调用方抛出原始提交错误。
+          await _rollback(error, stack, [
+            _restore(db.followBox, sourceId, source),
+            _restore(db.historyBox, sourceId, oldHistory),
+            if (moving) _restore(db.followBox, targetId, target),
+            if (moving) _restore(db.historyBox, targetId, targetHistory),
+            if (tag != null) _restore(db.tagBox, tag.id, tag),
+          ]);
+        }
+        await loadData(updateStatus: false);
+        return next;
+      }),
+      sourceId: sourceId,
+      targetId: targetId,
+    );
   }
 
-  // 添加关注
   Future<void> addFollow(FollowUser follow) async {
-    // follow变动过程中romanName统一变化
-    String romanName = "";
-    if (follow.remark != null && follow.remark!.isNotEmpty) {
-      romanName = PinyinHelper.getShortPinyin(follow.romanName!);
-    } else {
-      romanName = PinyinHelper.getShortPinyin(follow.userName);
-    }
-    follow.romanName = romanName.normalize();
-    // 重新关注时清除墓碑标记
-    follow.deleted = false;
-    follow.updateTime = 0;
-    // db.add 其实是update会直接更新数据，所以外表也应该实现此功能：有则更，无则添加
-    int index = followList.indexWhere((f) => f.id == follow.id);
-    if (index != -1) {
-      followList[index] = follow;
-    } else {
-      followList.add(follow);
-    }
-    liveListSort(); // 每次数据操作后外表进行业务刷新
-    await DBService.instance.addFollow(follow);
+    final next = follow.copy()
+      ..romanName = _romanName(follow)
+      ..deleted = false
+      ..updateTime = DateTime.now().millisecondsSinceEpoch;
+    await DBService.instance.addFollow(next);
+    await loadData(updateStatus: false);
   }
 
-  // 取消关注（墓碑机制）
   Future<void> removeFollowUser(String id) async {
-    // 存储在线状态，数据修改应followList外表和followBox内表保持同步
-    // 后续业务逻辑中，将规避直接业务在数据库上操作，落库操作只执行一次
-    // 从而规避业务逻辑直读数据库导致的数据混乱
-    FollowUser follow = followList.firstWhere((x) => x.id == id);
-    followList.removeWhere((x) => x.id == id);
-    // 取消关注同时删除用户自定义tag中的关注id
-    if (follow.tag != "全部") {
-      // 对象引用会直接修改数据无需额外操作
-      var tag = followTagList.firstWhereOrNull((tag) => tag.tag == follow.tag);
-      if (tag != null) {
-        tag.userId.remove(follow.id);
-        await FollowService.instance.updateFollowUserTag(tag);
-      }
-    }
-    liveListSort();
-    // 设置墓碑标记，而非直接删除记录
-    follow.deleted = true;
-    follow.updateTime = DateTime.now().millisecondsSinceEpoch;
-    await DBService.instance.addFollow(follow);
+    await _editFollow(id, (follow) {
+      follow.deleted = true;
+      follow.updateTime = DateTime.now().millisecondsSinceEpoch;
+    });
   }
 
-  // 判断关注是否存在
-  bool getFollowExist(String id) {
-    return DBService.instance.getFollowExist(id);
-  }
-
-  // 更新关注的历史记录
   Future<void> updateFollowHistory(History history) async {
-    var follow =
-        followList.where((follow) => follow.id == history.id).firstOrNull;
-    if (follow == null) {
-      return;
-    } else {
-      // sync watch-part between history and follow
+    await _editFollow(history.id, (follow) {
       follow.syncDuration = history.syncDuration;
       follow.watchDuration = history.watchDuration;
-      follow.watchDurationSec = history.watchDuration!.toDuration().inSeconds;
-      await addFollow(follow);
-    }
-    Log.i("已更新当前播放的观看时长：${follow.watchDuration}");
+      follow.watchDurationSec = history.duration.inSeconds;
+    });
   }
 
   void initTimer() {
@@ -322,8 +412,9 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       _refreshCycle = 0;
       updateTimer = Timer.periodic(
         Duration(
-            minutes:
-                AppSettingsController.instance.autoUpdateFollowDuration.value),
+          minutes:
+              AppSettingsController.instance.autoUpdateFollowDuration.value,
+        ),
         (timer) async {
           if (_statusUpdateFlight.isRunning) return;
           CoreLog.i("Update Follow Timer - Cycle: $_refreshCycle");
@@ -356,7 +447,7 @@ class FollowService extends GetxService with WidgetsBindingObserver {
         followSnapshot.expireAt > DateTime.now().microsecondsSinceEpoch &&
         followSnapshotEnable) {
       final snapshotMap = {
-        for (var item in followSnapshot.followSnapshotItems) item.id: item
+        for (var item in followSnapshot.followSnapshotItems) item.id: item,
       };
       for (var item in list) {
         final resItem = snapshotMap[item.id];
@@ -366,32 +457,35 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       }
       _snap = true;
       Log.i(
-          "FollowService: follow-snapshot has recovered, expireAt: ${followSnapshot.expireAt}");
+        "FollowService: follow-snapshot has recovered, expireAt: ${followSnapshot.expireAt}",
+      );
     }
     followList.assignAll(list);
     if (_snap) {
       liveListSort();
     }
-    getAllTagList();
+    followTagList.assignAll(DBService.instance.getFollowTagList());
   }
 
   Future<void> loadData({bool updateStatus = true, int? cycle}) async {
-    // snapshot 恢复跳过第一次状态更新
-    if (_snap) {
-      _snap = false;
-      return;
-    }
     if (updateStatus) {
+      // snapshot 只跳过第一次网络状态刷新，不能吞掉数据库提交后的发布。
+      if (_snap) {
+        _snap = false;
+        return;
+      }
       await startUpdateStatus(cycle: cycle);
     } else {
-      _updatedListController.add(0);
+      followList.assignAll(DBService.instance.getFollowList());
+      followTagList.assignAll(DBService.instance.getFollowTagList());
+      filterData();
     }
   }
 
   void multiRoundPriority() {
     final historyList = DBService.instance.getHistories();
     final Map<String, int> historyRankMap = {
-      for (var i = 0; i < historyList.length; i++) historyList[i].id: i
+      for (var i = 0; i < historyList.length; i++) historyList[i].id: i,
     };
     final int maxRank = historyList.isNotEmpty ? historyList.length : 1;
 
@@ -402,8 +496,9 @@ class FollowService extends GetxService with WidgetsBindingObserver {
         maxDuration = duration;
       }
     }
-    final double maxDurationInSeconds =
-        maxDuration.inSeconds > 0 ? maxDuration.inSeconds.toDouble() : 1.0;
+    final double maxDurationInSeconds = maxDuration.inSeconds > 0
+        ? maxDuration.inSeconds.toDouble()
+        : 1.0;
     // 简单线性加权组合算法，目前认定观看时长和最近观看时间权重一致
     // 如果用户历史行为序列非常长：可替换为时间衰减 + 观看时长加权
     followList.sort((a, b) {
@@ -417,21 +512,21 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       // 动态权重
       double normDurationA =
           a.watchDuration!.toDuration().inSeconds.toDouble() /
-              maxDurationInSeconds;
+          maxDurationInSeconds;
       int rankA = historyRankMap[a.id] ?? maxRank;
       double normRecencyA = (maxRank - rankA).toDouble() / maxRank;
       double scoreA =
           ((wDuration * normDurationA) + (wRecency * normRecencyA)) *
-              (a.liveStatus.value == 2 ? wOnline : wOffline);
+          (a.liveStatus.value == 2 ? wOnline : wOffline);
 
       double normDurationB =
           b.watchDuration!.toDuration().inSeconds.toDouble() /
-              maxDurationInSeconds;
+          maxDurationInSeconds;
       int rankB = historyRankMap[b.id] ?? maxRank;
       double normRecencyB = (maxRank - rankB).toDouble() / maxRank;
       double scoreB =
           ((wDuration * normDurationB) + (wRecency * normRecencyB)) *
-              (b.liveStatus.value == 2 ? wOnline : wOffline);
+          (b.liveStatus.value == 2 ? wOnline : wOffline);
 
       return scoreB.compareTo(scoreA);
     });
@@ -458,17 +553,20 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       if (cycle == 0) {
         usersToUpdate = topNUsers;
         CoreLog.i(
-            "Update Follow: Cycle 0, updating top ${usersToUpdate.length}/$totalUsers users.");
+          "Update Follow: Cycle 0, updating top ${usersToUpdate.length}/$totalUsers users.",
+        );
       } else {
         usersToUpdate = [...topNUsers, ...middleUsers];
         CoreLog.i(
-            "Update Follow: Cycle 1, updating top+middle ${usersToUpdate.length}/$totalUsers users.");
+          "Update Follow: Cycle 1, updating top+middle ${usersToUpdate.length}/$totalUsers users.",
+        );
       }
     } else {
       usersToUpdate = List.from(followList);
       if (cycle != null) {
         CoreLog.i(
-            "Update Follow: List <= 100, updating all ${usersToUpdate.length} users.");
+          "Update Follow: List <= 100, updating all ${usersToUpdate.length} users.",
+        );
       }
     }
     _totalToUpdate = usersToUpdate.length;
@@ -499,8 +597,9 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       // frequency of snapshot-saving and expireAt calculation depend on user-setting: auto-update
       final minutes =
           AppSettingsController.instance.autoUpdateFollowDuration.value;
-      final expireAt =
-          DateTime.now().add(Duration(minutes: minutes)).microsecondsSinceEpoch;
+      final expireAt = DateTime.now()
+          .add(Duration(minutes: minutes))
+          .microsecondsSinceEpoch;
       AppSettingsController.instance.setFollowSnapshot(
         FollowSnapshot(
           expireAt: expireAt,
@@ -508,7 +607,8 @@ class FollowService extends GetxService with WidgetsBindingObserver {
         ),
       );
       Log.i(
-          "FollowService: follow-snapshot has saved, time: ${DateTime.now()}");
+        "FollowService: follow-snapshot has saved, time: ${DateTime.now()}",
+      );
     } finally {
       await pool.close();
       updating.value = false;
@@ -518,8 +618,9 @@ class FollowService extends GetxService with WidgetsBindingObserver {
   Future updateLiveInformation(FollowUser item) async {
     try {
       var site = Sites.allSites[item.siteId]!;
-      LiveRoomDetail detail =
-          await site.liveSite.getRoomDetail(roomId: item.roomId);
+      LiveRoomDetail detail = await site.liveSite.getRoomDetail(
+        roomId: item.roomId,
+      );
       item.liveStatus.value = detail.status ? 2 : 1;
       item.cover.value = detail.status ? detail.cover : "";
       item.title.value = detail.title;
@@ -550,7 +651,8 @@ class FollowService extends GetxService with WidgetsBindingObserver {
     final interval = Duration(
       minutes: AppSettingsController.instance.autoUpdateFollowDuration.value,
     );
-    final stale = _lastStatusUpdate == null ||
+    final stale =
+        _lastStatusUpdate == null ||
         DateTime.now().difference(_lastStatusUpdate!) >= interval;
     if (stale) {
       unawaited(loadData(updateStatus: true, cycle: _refreshCycle));
@@ -564,7 +666,9 @@ class FollowService extends GetxService with WidgetsBindingObserver {
 
   void liveListSort() {
     listSortByMethod(
-        followList, AppSettingsController.instance.followSortMethod.value);
+      followList,
+      AppSettingsController.instance.followSortMethod.value,
+    );
     liveList.assignAll(followList.where((x) => x.liveStatus.value == 2));
     notLiveList.assignAll(followList.where((x) => x.liveStatus.value == 1));
   }
@@ -663,9 +767,7 @@ class FollowService extends GetxService with WidgetsBindingObserver {
         title: const Text("导出为文本"),
         content: TextField(
           controller: TextEditingController(text: content),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(border: OutlineInputBorder()),
           minLines: 5,
           maxLines: 8,
         ),
@@ -753,7 +855,7 @@ class FollowService extends GetxService with WidgetsBindingObserver {
             "addTime": item.addTime.toString(),
             "remark": item.remark,
             "romanName": item.romanName,
-            "tag": item.tag
+            "tag": item.tag,
           },
         )
         .toList();
@@ -771,53 +873,23 @@ class FollowService extends GetxService with WidgetsBindingObserver {
     await followUserAllDataCheck();
   }
 
-  // 数据校对
-  // 核心关注数据有几种错乱情况，需要进行校对，需要一定时间复核代码
-  // 1：未关注，但标签包含关注
-  // 2: 已关注，且设置标签，但标签不包含
-  // 3: 已关注，且设置标签，但标签不存在
-  // 4: 标签重复
-  // 5: webdav同步导致的数据错乱
-  // 校对思路，followList是基础数据源，tagList为索引数据，重建数据即可
-  // 根据此思路，可以重写文件导入导出以及webdav恢复逻辑
-  Future<void> followUserAllDataCheck() async {
-    var followUserListTemp = DBService.instance.getFollowList();
-    var oldTagList = DBService.instance.getFollowTagList();
-    final Map<String, List<String>> tagMap = {
-      for (var tag in oldTagList) tag.tag: <String>[],
-    };
-    // 手动添加罗马音
-    for (FollowUser follow in followUserListTemp) {
-      if (follow.remark != null && follow.remark!.isNotEmpty) {
-        var roman = PinyinHelper.getShortPinyin(follow.remark!).normalize();
-        follow.romanName = roman;
-      } else {
-        follow.romanName =
-            PinyinHelper.getShortPinyin(follow.userName).normalize();
+  /// 依据当前关注资料校对派生拼音及标签索引，避免校对旧快照复活已迁出的 ID。
+  Future<void> followUserAllDataCheck() {
+    final db = DBService.instance;
+    return db.synchronizedWrite(() async {
+      final follows = db
+          .getFollowList()
+          .map((follow) => follow.copy())
+          .toList();
+      for (final follow in follows) {
+        follow.romanName = _romanName(follow);
+        await db.followBox.put(follow.id, follow);
       }
-      await DBService.instance.addFollow(follow);
-    }
-    Log.i("transfer follow.name to roman is down!");
-    for (var follow in followUserListTemp) {
-      if (follow.tag != "全部") {
-        tagMap.putIfAbsent(follow.tag, () => <String>[]).add(follow.id);
-      }
-    }
-    // 落库
-    final Map<String, FollowUserTag> res = {};
-    String? lastKey;
-    for (var entry in tagMap.entries) {
-      lastKey = FractionalIndexing.generateKeyBetween(lastKey, null);
-      final followUserTag = FollowUserTag(
-        id: lastKey,
-        tag: entry.key,
-        userId: entry.value,
-      );
-      res[followUserTag.id] = followUserTag;
-    }
-    await DBService.instance.replaceFollowTags(res);
-    Log.i(
-        "Follow-Service: data check down，follows:${followUserListTemp.length}，tags:${tagMap.length}");
+      final tags = FollowUserTag.rebuild(follows, db.getFollowTagList());
+      await db.tagBox.clear();
+      await db.tagBox.putAll({for (final tag in tags) tag.id: tag});
+      await loadData(updateStatus: false);
+    });
   }
 
   @override

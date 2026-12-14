@@ -342,7 +342,7 @@ void main() {
     await _withPlayback(tester, (h) async {
       final socket = _HoldingDanmaku();
       h.controller.liveDanmaku = socket;
-      history.start(
+      await history.start(
         History(
           id: 'playback-fixture_room',
           roomId: 'room',

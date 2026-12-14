@@ -103,11 +103,11 @@ class RemoteSyncRoomController extends BaseController {
       SmartDialog.showToast("房间已被销毁");
       Get.back();
     });
-    _roomUserUpdatedSubscription = signalR.onRoomUserUpdatedStream.listen(
-      (roomUsers) {
-        this.roomUsers.assignAll(roomUsers);
-      },
-    );
+    _roomUserUpdatedSubscription = signalR.onRoomUserUpdatedStream.listen((
+      roomUsers,
+    ) {
+      this.roomUsers.assignAll(roomUsers);
+    });
     _onFavoriteSubscription = signalR.onFavoriteStream.listen((data) {
       onReceiveFavorite(data.$1, data.$2);
     });
@@ -161,13 +161,11 @@ class RemoteSyncRoomController extends BaseController {
         });
       } else {
         await DBService.instance.synchronizedWrite(() async {
-          final updates = <String, History>{};
-          for (final history in histories) {
-            final old = DBService.instance.historyBox.get(history.id);
-            if (old == null || !old.updateTime.isAfter(history.updateTime)) {
-              updates[history.id] = history;
-            }
-          }
+          final updates = LocalSyncDataMerger.histories(
+            existing: DBService.instance.historyBox.values,
+            incoming: histories,
+            overlay: false,
+          );
           if (updates.isNotEmpty) {
             await DBService.instance.historyBox.putAll(updates);
           }
@@ -257,7 +255,7 @@ class RemoteSyncRoomController extends BaseController {
       }
       var overlay = await showOverlayDialog();
       SmartDialog.showLoading(msg: "发送中...");
-      var histores = DBService.instance.getHistories();
+      var histores = DBService.instance.getAllHistories();
       var data = json.encode(histores.map((e) => e.toJson()).toList());
       var resp = await signalR.sendContent(
         roomName: currentRoomId.value,

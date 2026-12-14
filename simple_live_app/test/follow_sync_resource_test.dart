@@ -21,7 +21,7 @@ void main() {
       tags: [FollowUserTag(id: '0', tag: '全部', userId: const [])],
     );
 
-    final prepared = FollowSyncResource().prepareInitialBidirectional(bundle);
+    final prepared = FollowSyncResource().prepareInitialUpload(bundle);
 
     expect(prepared.follows.single.watchDuration, '0:00:30');
     expect(prepared.follows.single.syncDuration, 0);

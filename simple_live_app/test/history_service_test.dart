@@ -48,22 +48,20 @@ void main() {
     var maxActiveWrites = 0;
     final service = HistoryService(
       clock: clock,
-      historyReader: (_) => _history(
-        'room-a',
-        watchDuration: '00:00:10',
-        syncDuration: 7,
-      ),
+      historyReader: (_) =>
+          _history('room-a', watchDuration: '00:00:10', syncDuration: 7),
       historyWriter: (history) async {
         activeWrites++;
-        maxActiveWrites =
-            maxActiveWrites < activeWrites ? activeWrites : maxActiveWrites;
+        maxActiveWrites = maxActiveWrites < activeWrites
+            ? activeWrites
+            : maxActiveWrites;
         await Future<void>.delayed(const Duration(milliseconds: 1));
         writes.add(history.copyWith());
         activeWrites--;
       },
     );
 
-    service.start(_history('room-a'));
+    await service.start(_history('room-a'));
     clock.advance(const Duration(seconds: 5));
     await service.stop(expectedRoomId: 'room-a');
 
@@ -86,9 +84,9 @@ void main() {
       },
     );
 
-    service.start(_history('room-a'));
+    await service.start(_history('room-a'));
     clock.advance(const Duration(seconds: 3));
-    service.start(_history('room-b'));
+    await service.start(_history('room-b'));
     clock.advance(const Duration(seconds: 2));
     await service.stop(expectedRoomId: 'room-b');
 
@@ -100,27 +98,29 @@ void main() {
     expect(roomBFinal.syncDuration, 2);
   });
 
-  test('flush retries the latest cumulative snapshot after a write failure',
-      () async {
-    final clock = _FakeHistoryClock();
-    final writes = <History>[];
-    var attempts = 0;
-    final service = HistoryService(
-      clock: clock,
-      historyReader: (_) => _history('room-a'),
-      historyWriter: (history) async {
-        attempts++;
-        if (attempts == 1) throw StateError('disk temporarily unavailable');
-        writes.add(history.copyWith());
-      },
-    );
+  test(
+    'flush retries the latest cumulative snapshot after a write failure',
+    () async {
+      final clock = _FakeHistoryClock();
+      final writes = <History>[];
+      var attempts = 0;
+      final service = HistoryService(
+        clock: clock,
+        historyReader: (_) => _history('room-a'),
+        historyWriter: (history) async {
+          attempts++;
+          if (attempts == 1) throw StateError('disk temporarily unavailable');
+          writes.add(history.copyWith());
+        },
+      );
 
-    service.start(_history('room-a'));
-    clock.advance(const Duration(seconds: 4));
-    await service.stop(expectedRoomId: 'room-a');
+      await service.start(_history('room-a'));
+      clock.advance(const Duration(seconds: 4));
+      await service.stop(expectedRoomId: 'room-a');
 
-    expect(attempts, 2);
-    expect(writes.single.watchDuration, '0:00:04');
-    expect(writes.single.syncDuration, 4);
-  });
+      expect(attempts, 2);
+      expect(writes.single.watchDuration, '0:00:04');
+      expect(writes.single.syncDuration, 4);
+    },
+  );
 }

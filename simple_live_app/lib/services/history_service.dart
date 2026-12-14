@@ -6,6 +6,7 @@ import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils/duration_2_str_utils.dart';
 import 'package:simple_live_app/models/db/history.dart';
+import 'package:synchronized/synchronized.dart';
 
 import 'db_service.dart';
 
@@ -52,10 +53,12 @@ class HistoryService extends GetxService {
   final Duration _saveInterval;
   final HistoryReader? _historyReader;
   final HistoryWriter? _historyWriter;
+  final Lock _sessionLock = Lock();
 
   Duration _oldWatchedDuration = Duration.zero;
   Duration _lastQueuedElapsed = Duration.zero;
   History? curLiveRoomHistory;
+  String? _sessionRoomId;
   Timer? _timer;
 
   Future<void> _writeQueue = Future<void>.value();
@@ -65,7 +68,10 @@ class HistoryService extends GetxService {
 
   History? _readHistory(String id) {
     final reader = _historyReader;
-    return reader != null ? reader(id) : DBService.instance.getHistory(id);
+    final history = reader != null
+        ? reader(id)
+        : DBService.instance.getHistory(id);
+    return history == null || history.deleted ? null : history;
   }
 
   Future<void> _writeHistory(History history) {
@@ -76,46 +82,77 @@ class HistoryService extends GetxService {
   }
 
   /// 开始或恢复当前房间计时。重复刷新同一房间时复用唯一会话和 Timer。
-  void start(History history) {
-    _timer?.cancel();
-
-    if (curLiveRoomHistory?.id != history.id) {
-      if (curLiveRoomHistory != null) {
-        _clock.stop();
-        _updateHistory();
+  Future<void> start(History history) {
+    return _sessionLock.synchronized(() async {
+      _timer?.cancel();
+      if (_sessionRoomId != history.id &&
+          curLiveRoomHistory?.id != history.id) {
+        if (curLiveRoomHistory != null) {
+          _clock.stop();
+          _updateHistory();
+          await _flushPending();
+        }
+        _clock.reset();
+        _lastQueuedElapsed = Duration.zero;
+        _loadHistory(history);
       }
-      _clock.reset();
-      _lastQueuedElapsed = Duration.zero;
-      _loadHistory(history);
-    }
-
-    _clock.start();
-    _timer = Timer.periodic(_saveInterval, (_) => _updateHistory());
-  }
-
-  /// 切换房间时先提交旧房间数据，再等待新房间详情调用 [start]。
-  Future<void> reset(String roomId) async {
-    _timer?.cancel();
-    _timer = null;
-    _clock.stop();
-    _updateHistory();
-    _clearCurrentSession();
-    await flushPending();
+      _sessionRoomId = history.id;
+      _clock.start();
+      _timer = Timer.periodic(_saveInterval, (_) {
+        unawaited(_sessionLock.synchronized(_updateHistory));
+      });
+    });
   }
 
   /// 停止计时并提交本次会话最后一段观看时长。
-  Future<void> stop({String? expectedRoomId}) async {
-    if (expectedRoomId != null && curLiveRoomHistory?.id != expectedRoomId) {
-      return;
-    }
-    _timer?.cancel();
-    _timer = null;
-    _clock.stop();
-    _updateHistory();
-    final sessionElapsed = _clock.elapsed;
-    _clearCurrentSession();
-    await flushPending();
-    Log.i("本次观看时长：$sessionElapsed");
+  Future<void> stop({String? expectedRoomId}) {
+    return _sessionLock.synchronized(() async {
+      if (expectedRoomId != null && _sessionRoomId != expectedRoomId) return;
+      _timer?.cancel();
+      _timer = null;
+      _clock.stop();
+      _updateHistory();
+      final sessionElapsed = _clock.elapsed;
+      _clearCurrentSession();
+      await _flushPending();
+      Log.i("本次观看时长：$sessionElapsed");
+    });
+  }
+
+  /// 本地资料变更和上传确认共用同一计时提交边界。固定先取得会话锁、再由
+  /// commit 取得数据库锁；不能在数据库锁内调用本入口或 flushPending。
+  Future<T> commitHistory<T>(
+    Future<T> Function() commit, {
+    String? sourceId,
+    String? targetId,
+  }) {
+    return _sessionLock.synchronized(() async {
+      final activeId = curLiveRoomHistory?.id;
+      final affected =
+          activeId != null &&
+          (sourceId == null || activeId == sourceId || activeId == targetId);
+      if (affected) _updateHistory();
+      final checkpointElapsed = _lastQueuedElapsed;
+      await _flushPending();
+      final result = await commit();
+      if (affected) {
+        final updated = _readHistory(targetId ?? activeId);
+        if (updated == null) {
+          _timer?.cancel();
+          _timer = null;
+          _clock.stop();
+          _clearCurrentSession();
+        } else {
+          curLiveRoomHistory = updated.copyWith();
+          _oldWatchedDuration =
+              updated.duration - Duration(seconds: checkpointElapsed.inSeconds);
+          // 会话 owner 保持播放器进入时的房间 ID，迁出后仍能按原 ID 停止。
+          // 时钟继续运行，下一次 checkpoint 只追加提交期间的新观看增量。
+          _lastQueuedElapsed = checkpointElapsed;
+        }
+      }
+      return result;
+    });
   }
 
   void _clearCurrentSession() {
@@ -123,11 +160,12 @@ class HistoryService extends GetxService {
     _oldWatchedDuration = Duration.zero;
     _lastQueuedElapsed = Duration.zero;
     curLiveRoomHistory = null;
+    _sessionRoomId = null;
   }
 
   void _loadHistory(History history) {
     final stored = _readHistory(history.id);
-    curLiveRoomHistory = (stored ?? history).copyWith();
+    curLiveRoomHistory = (stored ?? history).copyWith(deleted: false);
     if (stored == null) {
       _enqueueWrite(curLiveRoomHistory!.copyWith());
     }
@@ -149,7 +187,7 @@ class HistoryService extends GetxService {
     history.watchDuration = currentDuration.toHMSString();
     // 只累加上次排队保存后的增量。每个写任务持有独立快照，避免后续房间
     // 修改同一个 Hive 对象导致旧写入串房。
-    history.syncDuration += delta.inSeconds;
+    history.syncDuration += elapsed.inSeconds - _lastQueuedElapsed.inSeconds;
     history.updateTime = DateTime.now();
     _lastQueuedElapsed = elapsed;
     _enqueueWrite(history.copyWith());
@@ -175,7 +213,9 @@ class HistoryService extends GetxService {
 
   /// 等待所有历史写入完成。若最终快照写入失败，会同步重试一次并把错误
   /// 交给调用方，以便退出流程能够明确记录而不是静默丢失观看时长。
-  Future<void> flushPending() async {
+  Future<void> flushPending() => _sessionLock.synchronized(_flushPending);
+
+  Future<void> _flushPending() async {
     await _writeQueue;
     final error = _lastWriteError;
     final snapshot = _lastQueuedSnapshot;
@@ -196,40 +236,9 @@ class HistoryService extends GetxService {
     }
   }
 
-  String getHistoryDuration({required String followUserId}) {
-    var historyWatchDuration = "00:00:00";
-    final history = _readHistory(followUserId);
-    historyWatchDuration = history?.watchDuration ?? "00:00:00";
-    return historyWatchDuration;
-  }
-
-  History? getHistory(String id) {
-    return _readHistory(id);
-  }
-
-  Future<void> addOrUpdateHistory(History history) async {
-    await _writeHistory(history);
-  }
-
-  Future<void> delHistory(String id) async {
-    await DBService.instance.delHistory(id);
-  }
-
-  List<History> getHistories() {
-    return DBService.instance.getHistories();
-  }
-
-  Future<void> historyClear() async {
-    await DBService.instance.clearHistory();
-  }
-
   @override
   void onClose() {
-    _timer?.cancel();
-    _timer = null;
-    _clock.stop();
-    _updateHistory();
-    unawaited(flushPending());
+    unawaited(stop());
     super.onClose();
   }
 }

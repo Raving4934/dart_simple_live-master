@@ -93,11 +93,15 @@ class FollowUserController extends BasePageController<FollowUser> {
   void updateTagList() {
     userTagList.assignAll(FollowService.instance.followTagList);
     tagList.value = tagList.take(3).toList();
-    for (var i in userTagList) {
-      if (!tagList.contains(i)) {
-        tagList.add(i);
-      }
-    }
+    tagList.addAll(userTagList);
+    final selected = filterMode.value;
+    filterMode.value = tagList.firstWhere(
+      (tag) => tag.tag == selected.tag,
+      orElse: () => tagList.firstWhere(
+        (tag) => tag.id == selected.id,
+        orElse: () => tagList.first,
+      ),
+    );
   }
 
   // 数据清洗：不关心中间 data_flow，最终由filterData决定显示数据
@@ -134,8 +138,11 @@ class FollowUserController extends BasePageController<FollowUser> {
 
   // 用户自定义顺序dialog
   Future<void> showSortDialog() async {
-    var res = await Utils.showMapOptionDialog(sortMap, sortMethod.value,
-        title: "排序方式");
+    var res = await Utils.showMapOptionDialog(
+      sortMap,
+      sortMethod.value,
+      title: "排序方式",
+    );
     if (res != null) {
       sortMethod.value = res;
       AppSettingsController.instance.setFollowSortMethod(sortMethod.value);
@@ -154,34 +161,18 @@ class FollowUserController extends BasePageController<FollowUser> {
   }
 
   void removeFollow(FollowUser follow) async {
-    var result = await Utils.showAlertDialog("确定要取消关注${follow.userName}吗?",
-        title: "取消关注");
+    var result = await Utils.showAlertDialog(
+      "确定要取消关注${follow.userName}吗?",
+      title: "取消关注",
+    );
     if (!result) {
       return;
     }
-    // 取消关注同时删除标签内的 userId
-    if (follow.tag != "全部") {
-      var tag = tagList.firstWhereOrNull((tag) => tag.tag == follow.tag);
-      if (tag != null) {
-        tag.userId.remove(follow.id);
-        updateTag(tag);
-      }
-    }
     await FollowService.instance.removeFollowUser(follow.id);
-    filterData();
   }
 
-  Future<void> updateFollow(FollowUser follow) async {
-    await FollowService.instance.addFollow(follow);
-  }
-
-  void setFollowTag(FollowUser follow, FollowUserTag targetTag) {
-    FollowService.instance.setFollowTag(follow, targetTag);
-    filterData();
-  }
-
-  Future<void> updateTag(FollowUserTag followUserTag) async {
-    await FollowService.instance.updateFollowUserTag(followUserTag);
+  Future<void> setFollowTag(FollowUser follow, FollowUserTag targetTag) async {
+    await FollowService.instance.setFollowTag(follow, targetTag);
   }
 
   // 弹出底部菜单栏
@@ -218,8 +209,9 @@ class FollowUserController extends BasePageController<FollowUser> {
       tagList.first,
       ...tagList.skip(3),
     ];
-    final initialTag =
-        tagList.indexOf(filterMode.value) < 3 ? tags.first : filterMode.value;
+    final initialTag = tagList.indexOf(filterMode.value) < 3
+        ? tags.first
+        : filterMode.value;
 
     Get.dialog<void>(
       _FollowTagDialog(
@@ -250,7 +242,7 @@ class _FollowTagDialog extends StatefulWidget {
   final FollowUser follow;
   final List<FollowUserTag> tags;
   final FollowUserTag initialTag;
-  final void Function(FollowUser follow, FollowUserTag tag) onConfirm;
+  final Future<void> Function(FollowUser follow, FollowUserTag tag) onConfirm;
 
   @override
   State<_FollowTagDialog> createState() => _FollowTagDialogState();
@@ -285,9 +277,9 @@ class _FollowTagDialogState extends State<_FollowTagDialog> {
     super.dispose();
   }
 
-  void _confirm() {
-    widget.onConfirm(widget.follow, _selectedTag);
-    Navigator.of(context).pop();
+  Future<void> _confirm() async {
+    await widget.onConfirm(widget.follow, _selectedTag);
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override

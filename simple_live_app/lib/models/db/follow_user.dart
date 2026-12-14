@@ -65,7 +65,7 @@ class FollowUser implements Mappable {
   @HiveField(12, defaultValue: false)
   bool deleted;
 
-  /// 墓碑更新时间。新版使用毫秒时间戳；同步时兼容旧版秒级值。
+  /// 关注关系变更时间。使用毫秒时间戳；同步时兼容旧版秒级值。
   @HiveField(13, defaultValue: 0)
   int updateTime;
 
@@ -82,49 +82,66 @@ class FollowUser implements Mappable {
   Rx<int> online = 0.obs;
 
   factory FollowUser.fromJson(Map<String, dynamic> json) => FollowUser(
-        id: json['id'],
-        roomId: json['roomId'],
-        siteId: json['siteId'],
-        userName: json['userName'],
-        face: json['face'],
-        addTime: DateTime.parse(json['addTime']),
-        watchDuration: json["watchDuration"] ?? "00:00:00",
-        tag: json["tag"] ?? "全部",
-        remark: json["remark"] ?? "",
-        romanName: json["romanName"] ?? "",
-        syncDuration: json["syncDuration"] ?? 0,
-        watchDurationSec: json["watchDurationSec"] ?? 0,
-        deleted: json["deleted"] ?? false,
-        updateTime: json["updateTime"] ?? 0,
-      );
+    id: json['id'],
+    roomId: json['roomId'],
+    siteId: json['siteId'],
+    userName: json['userName'],
+    face: json['face'],
+    addTime: DateTime.parse(json['addTime']),
+    watchDuration: json["watchDuration"] ?? "00:00:00",
+    tag: json["tag"] ?? "全部",
+    remark: json["remark"] ?? "",
+    romanName: json["romanName"] ?? "",
+    syncDuration: json["syncDuration"] ?? 0,
+    watchDurationSec: json["watchDurationSec"] ?? 0,
+    deleted: json["deleted"] ?? false,
+    updateTime: json["updateTime"] ?? 0,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'roomId': roomId,
-        'siteId': siteId,
-        'userName': userName,
-        'face': face,
-        'addTime': addTime.toString(),
-        "watchDuration": watchDuration ?? "00:00:00",
-        "tag": tag,
-        "remark": remark,
-        "romanName": romanName,
-        "syncDuration": syncDuration,
-        "watchDurationSec": watchDurationSec,
-        "deleted": deleted,
-        "updateTime": updateTime,
-      };
+    'id': id,
+    'roomId': roomId,
+    'siteId': siteId,
+    'userName': userName,
+    'face': face,
+    'addTime': addTime.toString(),
+    "watchDuration": watchDuration ?? "00:00:00",
+    "tag": tag,
+    "remark": remark,
+    "romanName": romanName,
+    "syncDuration": syncDuration,
+    "watchDurationSec": watchDurationSec,
+    "deleted": deleted,
+    "updateTime": updateTime,
+  };
+
+  FollowUser copy() => FollowUser(
+    id: id,
+    roomId: roomId,
+    siteId: siteId,
+    userName: userName,
+    face: face,
+    addTime: addTime,
+    watchDuration: watchDuration,
+    tag: tag,
+    remark: remark,
+    romanName: romanName,
+    syncDuration: syncDuration,
+    watchDurationSec: watchDurationSec,
+    deleted: deleted,
+    updateTime: updateTime,
+  )..applySnapshot(toSnapshot());
 
   @override
   Map<String, dynamic> toMap() => toJson();
 
   FollowSnapshotItem toSnapshot() => FollowSnapshotItem(
-        id: id,
-        liveStatus: liveStatus.value,
-        cover: cover.value,
-        title: title.value,
-        online: online.value,
-      );
+    id: id,
+    liveStatus: liveStatus.value,
+    cover: cover.value,
+    title: title.value,
+    online: online.value,
+  );
 
   void applySnapshot(FollowSnapshotItem snapshot) {
     liveStatus.value = snapshot.liveStatus;

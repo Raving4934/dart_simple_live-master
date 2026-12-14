@@ -3,11 +3,14 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart' hide Response;
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/common/sync_mode.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/executor/sync_executor.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/interface/sync_resource.dart';
+import 'package:simple_live_app/services/history_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('每次选择都会替换资源列表，关闭的同步项不会残留', () {
     final executor = _executor();
 
@@ -33,10 +36,7 @@ void main() {
     final executor = SyncExecutor.forTesting(
       recovery: () => throw DioException(
         requestOptions: request,
-        response: Response<void>(
-          requestOptions: request,
-          statusCode: 404,
-        ),
+        response: Response<void>(requestOptions: request, statusCode: 404),
         type: DioExceptionType.badResponse,
       ),
       backup: (_) async => true,
@@ -50,10 +50,7 @@ void main() {
     final executor = SyncExecutor.forTesting(
       recovery: () => throw DioException(
         requestOptions: request,
-        response: Response<void>(
-          requestOptions: request,
-          statusCode: 401,
-        ),
+        response: Response<void>(requestOptions: request, statusCode: 401),
         type: DioExceptionType.badResponse,
       ),
       backup: (_) async => true,
@@ -67,10 +64,8 @@ void main() {
 
   test('拒绝超过下载上限的 WebDAV 备份', () async {
     final executor = SyncExecutor.forTesting(
-      recovery: () async => List<int>.filled(
-        SyncExecutor.maxDownloadBytes + 1,
-        0,
-      ),
+      recovery: () async =>
+          List<int>.filled(SyncExecutor.maxDownloadBytes + 1, 0),
       backup: (_) async => true,
     );
 
@@ -161,12 +156,75 @@ void main() {
     await executor.sync(SyncMode.bidirectional);
     expect(events, ['backup', 'save-local-3']);
   });
+
+  for (final firstUpload in [false, true]) {
+    test('增量资源${firstUpload ? '首次上传' : '合并上传'}成功后确认原始快照，不作整体替换', () async {
+      Get.testMode = true;
+      final history = Get.put(HistoryService());
+      addTearDown(() async {
+        await history.stop();
+        Get.reset();
+      });
+      final events = <String>[];
+      final archive = Archive()
+        ..addFile(ArchiveFile.string('ordered.json', '2'));
+      final executor = SyncExecutor.forTesting(
+        recovery: firstUpload
+            ? _notFound
+            : () async => ZipEncoder().encode(archive),
+        backup: (_) async {
+          events.add('backup');
+          return true;
+        },
+      )..setResourcesForTesting([_IncrementalOrderedResource(events)]);
+
+      await executor.sync(SyncMode.bidirectional);
+      expect(
+        events,
+        firstUpload
+            ? ['prepare-1', 'backup', 'ack-1-11']
+            : ['backup', 'ack-1-3'],
+      );
+    });
+  }
+
+  test('显式恢复对增量资源仍精确替换，不运行上传确认', () async {
+    final events = <String>[];
+    final archive = Archive()..addFile(ArchiveFile.string('ordered.json', '2'));
+    final executor = SyncExecutor.forTesting(
+      recovery: () async => ZipEncoder().encode(archive),
+      backup: (_) async {
+        events.add('backup');
+        return true;
+      },
+    )..setResourcesForTesting([_IncrementalOrderedResource(events)]);
+    await executor.sync(SyncMode.recoveryAll);
+    expect(events, ['save-local-2']);
+  });
+
+  test('增量上传失败保留原始本地增量，不运行上传确认', () async {
+    Get.testMode = true;
+    final history = Get.put(HistoryService());
+    addTearDown(() async {
+      await history.stop();
+      Get.reset();
+    });
+    final events = <String>[];
+    final archive = Archive()..addFile(ArchiveFile.string('ordered.json', '2'));
+    final executor = SyncExecutor.forTesting(
+      recovery: () async => ZipEncoder().encode(archive),
+      backup: (_) async {
+        events.add('backup');
+        return false;
+      },
+    )..setResourcesForTesting([_IncrementalOrderedResource(events)]);
+    await expectLater(executor.sync(SyncMode.bidirectional), throwsStateError);
+    expect(events, ['backup']);
+  });
 }
 
-SyncExecutor _executor() => SyncExecutor.forTesting(
-      recovery: _notFound,
-      backup: (_) async => true,
-    );
+SyncExecutor _executor() =>
+    SyncExecutor.forTesting(recovery: _notFound, backup: (_) async => true);
 
 Future<List<int>> _notFound() {
   final request = RequestOptions(path: '/simple_live_app/backup.zip');
@@ -203,5 +261,21 @@ class _OrderedSyncResource implements SyncResource<int> {
   @override
   void saveRemote(Archive archive, int data) {
     archive.addFile(ArchiveFile.string(fileName, data.toString()));
+  }
+}
+
+class _IncrementalOrderedResource extends _OrderedSyncResource
+    implements IncrementalSyncResource<int> {
+  _IncrementalOrderedResource(super.events);
+
+  @override
+  int prepareInitialUpload(int local) {
+    events.add('prepare-$local');
+    return local + 10;
+  }
+
+  @override
+  Future<void> acknowledgeUpload(int original, int uploaded) async {
+    events.add('ack-$original-$uploaded');
   }
 }

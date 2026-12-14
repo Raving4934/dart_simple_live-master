@@ -28,20 +28,8 @@ class DBService extends GetxService {
     return _writeLock.synchronized(action);
   }
 
-  Future<void> clearFollowTag() {
-    return synchronizedWrite(() => tagBox.clear());
-  }
-
-  bool getFollowTagExist(String id) {
-    return tagBox.containsKey(id);
-  }
-
   List<FollowUserTag> getFollowTagList() {
     return tagBox.values.toList();
-  }
-
-  Future<void> updateFollowTag(FollowUserTag followTag) {
-    return synchronizedWrite(() => tagBox.put(followTag.id, followTag));
   }
 
   Future<FollowUserTag> addFollowTag(String tag) {
@@ -51,18 +39,10 @@ class DBService extends GetxService {
       }
       final lastKey = tagBox.keys.lastOrNull as String?;
       final uniqueId = FractionalIndexing.generateKeyBetween(lastKey, null);
-      final followUserTag = FollowUserTag(
-        id: uniqueId,
-        tag: tag,
-        userId: [],
-      );
+      final followUserTag = FollowUserTag(id: uniqueId, tag: tag, userId: []);
       await tagBox.put(uniqueId, followUserTag);
       return followUserTag;
     });
-  }
-
-  Future<void> deleteFollowTag(String id) {
-    return synchronizedWrite(() => tagBox.delete(id));
   }
 
   FollowUserTag? getFollowTag(String tag) {
@@ -91,12 +71,9 @@ class DBService extends GetxService {
     return synchronizedWrite(() => followBox.put(follow.id, follow));
   }
 
-  Future<void> deleteFollow(String id) {
-    return synchronizedWrite(() => followBox.delete(id));
-  }
-
   History? getHistory(String id) {
-    return historyBox.get(id);
+    final history = historyBox.get(id);
+    return history == null || history.deleted ? null : history;
   }
 
   Future<void> addOrUpdateHistory(History history) {
@@ -108,10 +85,13 @@ class DBService extends GetxService {
   }
 
   List<History> getHistories() {
-    final histories = historyBox.values.toList();
+    final histories = historyBox.values.where((item) => !item.deleted).toList();
     histories.sort((a, b) => b.updateTime.compareTo(a.updateTime));
     return histories;
   }
+
+  /// 同步必须携带墓碑；普通历史页面只读取 [getHistories]。
+  List<History> getAllHistories() => historyBox.values.toList();
 
   Future<void> clearHistory() {
     return synchronizedWrite(() => historyBox.clear());
@@ -129,10 +109,6 @@ class DBService extends GetxService {
 
   Future<void> replaceFollows(Map<String, FollowUser> follows) {
     return synchronizedWrite(() => _stageExactBox(followBox, follows));
-  }
-
-  Future<void> replaceFollowTags(Map<String, FollowUserTag> tags) {
-    return synchronizedWrite(() => _stageExactBox(tagBox, tags));
   }
 
   Future<void> replaceHistories(Map<String, History> histories) {

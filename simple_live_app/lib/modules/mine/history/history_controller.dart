@@ -1,7 +1,7 @@
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/history.dart';
-import 'package:simple_live_app/services/history_service.dart';
+import 'package:simple_live_app/services/db_service.dart';
 
 class HistoryController extends BasePageController<History> {
   @override
@@ -9,7 +9,7 @@ class HistoryController extends BasePageController<History> {
     if (page > 1) {
       return Future.value([]);
     }
-    return Future.value(HistoryService.instance.getHistories());
+    return Future.value(DBService.instance.getHistories());
   }
 
   void clean() async {
@@ -17,12 +17,12 @@ class HistoryController extends BasePageController<History> {
     if (!result) {
       return;
     }
-    await HistoryService.instance.historyClear();
+    await DBService.instance.clearHistory();
     refreshData();
   }
 
   void removeItem(History item) async {
-    await HistoryService.instance.delHistory(item.id);
+    await DBService.instance.delHistory(item.id);
     refreshData();
   }
 }
