@@ -39,6 +39,16 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.8.21" date="2026-12-14">
+      <description>
+        <p>修复弹幕屏蔽页灰块，恢复规则显示、增删与同步后的即时刷新。</p>
+        <p>修复播放重试、切线、账号切换及迟到请求覆盖当前状态的问题。</p>
+        <p>完善搜索、分页和抖音推荐去重，修复后台弹幕积压及设置生效问题。</p>
+        <p>修复关注、历史记录和 WebDAV 同步的数据覆盖，完善旧配置迁移与平台排序。</p>
+        <p>移除 Firebase Analytics、Crashlytics、Measurement 组件及相关广告标识权限。</p>
+        <p>更新应用框架与平台依赖，完善 Android 16 KB 打包和桌面构建配置。</p>
+      </description>
+    </release>
     <release version="1.8.20" date="2026-09-16">
       <description>
         <p>- 优化 Android 列表滚动边界，关闭页面拉伸效果，同时保留下拉刷新与正常滚动行为</p>

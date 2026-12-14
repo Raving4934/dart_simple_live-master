@@ -1,8 +1,8 @@
 {
-    "version": "1.8.20",
-    "version_num": 10820,
-    "version_desc": "- 优化 Android 列表滚动边界，关闭页面拉伸效果，同时保留下拉刷新与正常滚动行为\n- 完善首页和分类列表的刷新、分页及生命周期处理，保留旧数据并避免重复请求，失败后可重试原页码\n- 减少直播卡片重复的外层裁剪，保留封面圆角、点击、长按和取消关注交互\n- 增加默认关闭的 Profile 性能追踪，补充滚动、刷新、绘制和无障碍回归测试\n- 更新 README、Android 安装包架构选择说明及构建环境信息\n- 已完成四个平台首页与分类二级页的真机快速滚动验证；部分首次进入场景仍可能有短时卡顿",
+    "version": "1.8.21",
+    "version_num": 10821,
+    "version_desc": "- 修复弹幕屏蔽页灰块，恢复规则显示、增删与同步后的即时刷新。\n- 修复播放重试、切线、账号切换及迟到请求覆盖当前状态的问题。\n- 完善搜索、分页和抖音推荐去重，修复后台弹幕积压及设置生效问题。\n- 修复关注、历史记录和 WebDAV 同步的数据覆盖，完善旧配置迁移与平台排序。\n- 移除 Firebase Analytics、Crashlytics、Measurement 组件及相关广告标识权限。\n- 更新应用框架与平台依赖，完善 Android 16 KB 打包和桌面构建配置。",
     "prerelease": false,
     "download_url": "https://github.com/Raving4934/dart_simple_live-master/releases",
-    "build_num": 10824
+    "build_num": 10825
 }
